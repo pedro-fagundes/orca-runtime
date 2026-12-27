@@ -1,0 +1,40 @@
+{
+  "name": "orca-runtime",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/standalone.mjs && node scripts/check-panel.mjs",
+    "test": "node --test tests/*.test.*",
+    "preview": "vite preview",
+    "build:offline": "npm run build",
+    "format": "prettier --write src/ tests/ scripts/ vite.config.ts",
+    "check:panel": "node scripts/check-panel.mjs"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "lucide-react": "^0.525.0",
+    "zustand": "^5.0.6",
+    "@radix-ui/react-dialog": "^1.1.14",
+    "@radix-ui/react-tooltip": "^1.2.7",
+    "@radix-ui/react-popover": "^1.1.14"
+  },
+  "devDependencies": {
+    "vite": "^7.0.4",
+    "@vitejs/plugin-react": "^4.6.0",
+    "typescript": "^5.8.3",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.11",
+    "@tailwindcss/vite": "^4.1.11",
+    "prettier": "3.6.2"
+  },
+  "prettier": {
+    "semi": false,
+    "printWidth": 110,
+    "singleQuote": true
+  }
+}
