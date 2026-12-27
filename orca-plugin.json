@@ -3,8 +3,8 @@
   "manifestVersion": 2,
   "id": "runtime",
   "name": "Doca",
-  "version": "0.2.0",
-  "description": "Processos Node e Python, portas e containers locais por workspace e worktree no macOS.",
+  "version": "0.3.0",
+  "description": "Inventário e execução de aplicações Node e Python por worktree, com portas, Compose, bancos locais e túneis SSH.",
   "author": {
     "name": "pedro-fagundes",
     "url": "https://github.com/pedro-fagundes"

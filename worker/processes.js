@@ -138,7 +138,7 @@ export function groupProcesses(rows, table) {
                 if (ancestor && runtime(ancestor)) {
                     // A package runner can give its child a new process group through an intermediate shell.
                     if (ancestor.group !== root.group &&
-                        (ancestor.listeners.length || !root.cwd || ancestor.cwd !== root.cwd))
+                        (root.pid === root.group || ancestor.listeners.length || !root.cwd || ancestor.cwd !== root.cwd))
                         break;
                     root = ancestor;
                 }

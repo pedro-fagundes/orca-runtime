@@ -1,4 +1,5 @@
-import { collect, Inventory } from "./inventory.js";
+import { interactive, panelOperation } from "./panel.js";
+import { Inventory } from "./inventory.js";
 import { validRequest } from "./model.js";
 let shutdown;
 function refusal(code, reason) {
@@ -14,7 +15,7 @@ export default function activate(orca) {
             ? (workspaceId) => orca.host.call('agents.list', { workspaceId })
             : undefined,
     };
-    const inventory = new Inventory((signal) => collect(source, signal), (revision) => {
+    const inventory = new Inventory((signal) => interactive(source, signal), (revision) => {
         orca.panels.post('inventory.changed', { epoch: inventory.epoch, revision });
     });
     const request = orca.panels.handle('inventory.read', async (input, ctx) => {
@@ -39,7 +40,13 @@ export default function activate(orca) {
             refusal('action_failed', 'Coleta local interrompida. Atualize para tentar novamente.');
         }
     });
+    const manage = orca.panels.handle('doca.operation', async (input, ctx) => {
+        if (!['workspace:read', 'agent:read'].every((c) => orca.grantedCapabilities.includes(c)))
+            refusal('capability_denied', 'Revise o acesso do Doca.');
+        return panelOperation(inventory, input, ctx.signal);
+    });
     shutdown = () => {
+        manage.dispose();
         request.dispose();
         inventory.stop();
     };

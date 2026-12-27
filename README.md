@@ -20,6 +20,14 @@ O seletor distingue workspace, projeto, host inteiro e itens sem vínculo. A rai
 
 Use **/** para buscar, as setas nos seletores de recursos, **Enter** para abrir detalhes e **Esc** para fechar. A coleta automática ocorre a cada dez segundos com o painel visível. Um aviso identifica dados antigos, permissões pendentes e fontes indisponíveis. Sem worker não há inventário.
 
+## Executar e gerenciar
+
+Escolha **Executar** e o checkout. O botão de descoberta atualiza cadastros privados dos projetos locais. **Receitas** compara a proposta e permite autorizar a configuração local ou importar explicitamente um arquivo de projeto. Revise cada script antes da aprovação. **Worktree** oferece prévia de uma branch nova em outro diretório. **Histórico** mostra runId, origem, dependências, saúde, logs, parada e reinício das execuções gerenciadas.
+
+Para a CLI, use Node 24 e execute `node /caminho/do/plugin/worker/cli.js help` na raiz do checkout. É possível criar um link chamado `doca` para esse arquivo no PATH. Veja o [contrato de configuração](CONFIG.md) e os [comandos por agente](AGENTS.md). A CLI do Doca e a CLI do Orca são programas diferentes.
+
+Os controles de ciclo de vida iniciam um supervisor local sob demanda. Ele pode continuar depois de fechar o painel. O supervisor usa Node instalado no Mac. A execução de receitas usa os runtimes e as dependências já preparados pelo usuário. O Docker Compose é opcional e o acesso SSH exige identidade e destino explicitamente configurados.
+
 ## Acesso e privacidade
 
 A partir de 0.2, a atualização requer revisão de acesso. O perfil `trusted-worker` executa código Node com os privilégios do usuário no host. As capacidades do Orca não são uma sandbox do sistema operacional.
