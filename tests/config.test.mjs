@@ -1,0 +1,257 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync, spawn } from 'node:child_process'
+import { mkdtemp, writeFile, readFile, rm, realpath, stat, access, symlink } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { once } from 'node:events'
+import { setTimeout as pause } from 'node:timers/promises'
+import { validate, emptyConfig } from '../worker/schema.js'
+import { localPort } from '../worker/network.js'
+import { ps } from '../worker/processes.js'
+const baseRecipe = {
+  id: 'api',
+  dir: '.',
+  runtime: 'node',
+  entry: { kind: 'file', path: 'server.mjs' },
+  environment: 'test',
+  needs: [],
+  compose: [],
+  health: { type: 'process' },
+}
+const doc = { ...emptyConfig(), recipes: [baseRecipe] }
+test('Contrato estrito sem shell, path traversal, ciclos ou fallback para produção', () => {
+  for (const delta of [
+    { command: 'test' },
+    { dir: '../other' },
+    { entry: { kind: 'file', path: '.env.js' } },
+    { needs: ['api'] },
+    { environment: 'production' },
+    { aws: 'invalid profile' },
+    { port: { mode: 'env', value: 6000, key: 'PATH' } },
+    { entry: { kind: 'package', manager: 'npm', script: '--flag' } },
+  ])
+    assert.throws(() => validate({ ...doc, recipes: [{ ...baseRecipe, ...delta }] }))
+})
+const cli = resolve('worker/cli.js'),
+  daemon = resolve('worker/supervisor.js')
+async function fixture(t) {
+  const base = await realpath(
+    await mkdtemp(join(process.platform === 'darwin' ? '/private/tmp' : tmpdir(), 'doca-test-')),
+  )
+  const root = join(base, 'repo')
+  const env = {
+    HOME: base,
+    PATH: process.env.PATH,
+    USER: process.env.USER,
+    LANG: 'C',
+    GIT_CONFIG_NOSYSTEM: '1',
+  }
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'core.hooksPath=/dev/null',
+        '-c',
+        'commit.gpgSign=false',
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        ...args,
+      ],
+      { cwd: base, env, stdio: 'ignore' },
+    )
+  git('init', '-b', 'main', root)
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ scripts: { dev: 'node server.mjs', postinstall: 'exit 1' } }),
+  )
+  await writeFile(
+    join(root, 'server.mjs'),
+    "import {createServer} from 'node:http'\ncreateServer((_,res)=>res.end('ok')).listen(+process.env.PORT,'127.0.0.1',()=>{console.log('server up');console.log('password=private-test')})",
+  )
+  git('-C', root, 'add', 'package.json', 'server.mjs')
+  git('-C', root, 'commit', '-m', 'Initial')
+  const call = (cmd, args = [], input, negative = false) => {
+    const child = spawnSync(process.execPath, [cli, cmd, ...args, ...(input ? ['--stdin'] : [])], {
+      env,
+      cwd: root,
+      encoding: 'utf8',
+      input: input ? JSON.stringify(input) : undefined,
+      timeout: 25000,
+    })
+    const value = JSON.parse(child.stdout)
+    assert.equal(value.ok, !negative, JSON.stringify(value.error ?? {}))
+    if (value.ok) {
+      assert.equal(value.root, root)
+      assert.match(value.host, /^[a-f0-9]+$/)
+    }
+    return value.ok ? value.result : value.error
+  }
+  t.after(() => rm(base, { recursive: true, force: true }))
+  return { base, root, env, call, git }
+}
+test('Agente • descoberta, revisão externa, conflito concorrente, reversão e worktree descartável', async (t) => {
+  const { call, root, base, git } = await fixture(t)
+  await symlink(base, join(root, 'loop'))
+  const d = call('detect')
+  assert.equal(d.proposal.recipes.length, 1)
+  assert.equal(call('register').result, 'cadastrado')
+  assert.equal(call('register').result, 'inalterado')
+  assert.equal(call('validate', [], doc).valid, true)
+  const review = call('diff', [], doc)
+  const commit = call('apply', ['--expected', review.revision, '--confirm', review.confirm], doc)
+  assert.equal(commit.changed, true)
+  assert.equal(call('register').result, 'manual preservado')
+  assert.equal(
+    call('apply', ['--expected', review.revision, '--confirm', review.confirm], doc, true).code,
+    'conflict',
+  )
+  const second = call('diff', [], doc)
+  assert.equal(
+    call('apply', ['--expected', second.revision, '--confirm', second.confirm], doc).changed,
+    false,
+  )
+  const plan = call('export')
+  assert.equal(plan.revision, 'absent')
+  const dest = join(root, '.orca', 'runtime.json')
+  const first = call('export', ['--project-file', '--expected', plan.revision, '--confirm', plan.confirm])
+  assert.equal(call('import', ['--preview']).changes.length, 0)
+  const next = call('export')
+  const other = JSON.stringify(emptyConfig())
+  await writeFile(dest, other)
+  assert.equal(
+    call(
+      'export',
+      ['--project-file', '--expected', next.revision, '--confirm', next.confirm],
+      undefined,
+      true,
+    ).code,
+    'conflict',
+  )
+  assert.equal(await readFile(dest, 'utf8'), other)
+  const change = call('export')
+  const updated = call('export', [
+    '--project-file',
+    '--expected',
+    change.revision,
+    '--confirm',
+    change.confirm,
+  ])
+  const roll = call('rollback', [
+    '--project-file',
+    '--previous',
+    updated.previous,
+    '--expected',
+    updated.revision,
+    '--confirm',
+    updated.revision,
+  ])
+  assert.equal(await readFile(dest, 'utf8'), other)
+  call('rollback', [
+    '--project-file',
+    '--previous',
+    'absent',
+    '--expected',
+    roll.revision,
+    '--confirm',
+    roll.revision,
+  ])
+  await assert.rejects(access(dest))
+  const restore = call('rollback', [
+    '--previous',
+    commit.previous,
+    '--expected',
+    commit.revision,
+    '--confirm',
+    commit.revision,
+  ])
+  assert.equal(restore.changed, true)
+  const w = ['--source', 'main', '--branch', 'test-branch']
+  const wt = call('worktree', w)
+  assert.ok(call('worktree', [...w, '--confirm', wt.confirm]).created)
+  assert.equal(
+    execFileSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).trim(),
+    'main',
+  )
+  assert.ok((await stat(join(wt.path, 'server.mjs'))).isFile())
+})
+test(
+  'CLI e supervisor • aprovação, execução por agente, repetição, logs, propriedade e reinício explícito',
+  { skip: process.platform !== 'darwin', timeout: 70000 },
+  async (t) => {
+    const { call, root, base, env } = await fixture(t)
+    const server = spawn(process.execPath, [daemon, '--foreground'], { cwd: base, env, stdio: 'ignore' })
+    const exited = once(server, 'exit')
+    try {
+      const port = await localPort(0)
+      const conf = {
+        ...doc,
+        recipes: [
+          {
+            ...baseRecipe,
+            port: { value: port.port, mode: 'env', key: 'PORT' },
+            health: { type: 'http', path: '/ready' },
+          },
+        ],
+      }
+      await port.release()
+      const review = call('diff', [], conf)
+      call('apply', ['--expected', review.revision, '--confirm', review.confirm], conf)
+      const sock = join(base, 'Library', 'Application Support', 'Doca', 'control.sock')
+      assert.equal((await stat(sock)).mode & 0o777, 0o600)
+      const opts = ['--recipe', 'api', '--owner', 'first']
+      const { plan } = call('start', opts)
+      const args = [...opts, '--request', plan.request, '--confirm', plan.confirm]
+      const { run } = call('start', args)
+      t.diagnostic('Execução ' + run.id + ' • PID ' + run.listener + ' • ' + run.url)
+      assert.equal(run.status, 'ready')
+      assert.equal(run.origin, 'agent')
+      assert.equal(call('start', args).run.id, run.id)
+      assert.equal(call('list').view.runs.length, 1)
+      assert.equal(call('get', ['--run', run.id]).run.listener, run.listener)
+      assert.equal(call('stop', ['--owner', 'second', '--run', run.id], undefined, true).code, 'not_owned')
+      const logs = call('logs', ['--run', run.id])
+        .logs.map((v) => v.text)
+        .join('\n')
+      assert.match(logs, /server up/)
+      assert.doesNotMatch(logs, /private-test/)
+      const redo = [...opts, '--run', run.id]
+      const again = call('restart', redo).plan
+      const replacement = call('restart', [
+        ...redo,
+        '--request',
+        again.request,
+        '--confirm',
+        again.confirm,
+      ]).run
+      assert.notEqual(replacement.id, run.id)
+      assert.equal(replacement.port, run.port)
+      assert.equal(call('stop', ['--owner', 'first', '--run', replacement.id]).run.status, 'stopped')
+      assert.equal((await ps()).has(replacement.listener), false)
+      assert.equal((await ps()).has(run.listener), false)
+    } finally {
+      if (server.exitCode === null) server.kill('SIGTERM')
+      await exited
+    }
+  },
+)
+test('Checkout alterado após revisão fica bloqueado antes da partida', async (t) => {
+  const { root, call, env, base } = await fixture(t)
+  const review = call('diff', [], doc)
+  call('apply', ['--expected', review.revision, '--confirm', review.confirm], doc)
+  await writeFile(join(root, 'server.mjs'), "throw Error('never run')")
+  const supervisor = spawn(process.execPath, [daemon, '--foreground'], { cwd: base, env, stdio: 'ignore' })
+  const done = once(supervisor, 'exit')
+  try {
+    for (let i = 0; i < 40 && !call('status').view.online; i++) await pause(40)
+    const problem = call('plan', ['--recipe', 'api'], undefined, true)
+    assert.equal(problem.code, 'review_required')
+    assert.equal(call('list').view.runs.length, 0)
+  } finally {
+    if (supervisor.exitCode === null) supervisor.kill('SIGTERM')
+    await done
+  }
+})

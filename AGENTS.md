@@ -13,3 +13,18 @@ O produto é um plugin do Orca. Preserve os IDs `runtime`, o autor e a licença.
 ## Integração
 
 O painel aceita somente operações semânticas validadas por `orca.panels.handle`. O coletor pertence ao host. A janela mantém sua seleção. A falta de permissão ou de uma fonte deve ser explícita. Nunca use uma sessão histórica, um título ou uma porta isolada como prova de propriedade.
+
+## Contrato de operação local v1
+
+Use a CLI do Doca a partir da raiz física do checkout. Ela é distribuída como `worker/cli.js` e não é um subcomando nativo do Orca. Cada sucesso inclui `contract`, `version`, `host`, `root`, `worktree`, `op` e `result`. Um erro retorna código de saída diferente de zero e `error.code`, `error.message` e `error.action`. O comando de ajuda lista as opções aceitas.
+
+- Leia `doca detect`, `doca config` e `doca list`. Confira host, diretório e revisão. Não use a pasta pessoal como projeto.
+- `doca register` cadastra sugestões sem habilitar execução. `doca register --preview` só detecta. `doca validate --stdin` verifica o JSON v1. Compare usando `doca diff --stdin`. Use o mesmo JSON em `doca apply --stdin --expected REVISAO --confirm CONFIRMACAO`. Sem entrada padrão, `diff` e `apply` usam a proposta detectada. Não autorize um script ou destino sem uma decisão explícita de quem responde por esse checkout.
+- Confira `doca import --preview` antes de `doca import --expected REVISAO --confirm CONFIRMACAO`. Ambos leem apenas o arquivo de configuração do Doca no checkout. O segundo grava a configuração local privada.
+- O padrão é manter a configuração fora do Git. Somente com autorização explícita, use `doca export` para ver a diferença e `doca export --project-file --expected REVISAO --confirm CONFIRMACAO` para escrever `.orca/runtime.json`. Nunca altere AGENTS.md de um projeto a partir deste fluxo. Para reverter uma revisão gravada, use `doca rollback --previous ANTERIOR --expected ATUAL --confirm ATUAL`. Acrescente `--project-file` apenas para reverter o arquivo do checkout. A revisão `absent` representa um arquivo inexistente. Preserve conflitos e refaça a comparação.
+- `doca branches` lista branches locais. `doca worktree --source ORIGEM --branch NOVA` calcula o destino. Repita com `--confirm CONFIRMACAO` para criar um checkout separado. O Doca nunca alterna a branch do checkout em uso.
+- `doca plan --recipe ID --owner AGENTE` devolve `result.plan` com etapas, portas, dependências, validade, `request` e `confirm`. Se a receita aceitar, informe `--port NUMERO` na prévia. Execute com `doca start --recipe ID --owner AGENTE --request OPERACAO --confirm CONFIRMACAO`. Sem confirmação, `start` é somente uma prévia. Em caso de timeout use o mesmo identificador. Não repita com outro ID antes de conferir `list`.
+- Consulte `doca get --run RUN_ID` e `doca logs --run RUN_ID`. Pare somente execuções próprias com `doca stop --run RUN_ID --owner AGENTE`. Para reiniciar, use `doca restart --recipe ID --run RUN_ID --owner AGENTE` e repita com o par `--request` e `--confirm` da nova prévia. A propriedade usa identidade da execução, checkout, origem e rótulo do agente no limite de confiança do mesmo usuário local. O rótulo não autentica usuários diferentes.
+- O painel usa o mesmo serviço. A vinculação visual de um processo externo não o torna gerenciado. Não leia ou transcreva dados privados de terminais. Nunca passe credenciais em argumentos, arquivos de configuração ou mensagens.
+
+Consulte [o contrato de configuração](CONFIG.md) antes de criar uma receita. Execute `DOCA_TEST_DOCKER=1 npm test` somente com um contexto local, a imagem de teste já disponível e autorização para criar recursos efêmeros.

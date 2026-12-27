@@ -153,3 +153,23 @@ test('Sem permissão não há coleta nem comandos livres', async () => {
   }
   assert.ok(disposed >= 1)
 })
+test('Raiz de outro grupo no mesmo diretório não é absorvida pelo supervisor', () => {
+  const table = parsePs(
+    ['501 101 1 101', '501 102 101 102', '501 103 102 102']
+      .map((s) => s + ' ?? Mon Jan  2 12:00:00 2023 0 100 node')
+      .join('\n'),
+    501,
+  )
+  for (const p of table.values()) p.cwd = '/project'
+  assert.deepEqual(
+    groupProcesses([...table.values()], table).map((g) => g.map((p) => p.pid)),
+    [[101], [102, 103]],
+  )
+})
+test('Docker indisponível é parcial, sem alterar o engine nem o contexto', async () => {
+  const { readDocker } = await import('../worker/docker.js')
+  const warnings = []
+  const data = await readDocker(warnings, AbortSignal.abort())
+  assert.equal(data.available, false)
+  assert.equal(warnings.length, 1)
+})
