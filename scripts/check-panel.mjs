@@ -1,31 +1,43 @@
-// Local checks supplement the official Orca CLI validation and the on-device rendering test.
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-const read = (path) => readFileSync(path, 'utf8')
-const json = (path) => JSON.parse(read(path))
+import { version } from '../worker/model.js'
+import activate from '../worker/index.js'
+const read = (p) => readFileSync(p, 'utf8')
+const json = (p) => JSON.parse(read(p))
 const m = json('orca-plugin.json')
-assert.equal(m.version, json('package.json').version)
+assert.equal(m.version, version)
+assert.equal(json('package.json').version, version)
+assert.equal(json('package-lock.json').packages[''].version, version)
+assert.equal(json('package-lock.json').version, version)
 assert.equal(m.manifestVersion, 2)
 assert.equal(m.id, 'runtime')
-assert.equal(m.execution, 'sandboxed-ui')
+assert.equal(m.name, 'Doca')
 assert.equal(m.publisher, undefined)
-assert.equal(m.main, undefined)
-assert.deepEqual(m.capabilities, [])
-assert.equal(m.contributes.panels.length, 1)
-const panel = m.contributes.panels[0]
-assert.equal(panel.ui, 'html')
-assert.equal(panel.entry, 'panel/index.html')
-assert.equal(panel.whenHidden, 'keep')
-assert.equal(m.engines.orca, '>=1.4.291')
+assert.equal(m.execution, 'trusted-worker')
+assert.equal(m.main, 'worker/index.js')
+assert.equal(typeof activate, 'function')
+assert.deepEqual(m.capabilities, [{ kind: 'workspace:read' }, { kind: 'agent:read' }])
+assert.equal(m.engines.orca, '>=1.4.315')
 assert.equal(m.license, 'MIT')
 assert.match(read('LICENSE'), /MIT License/)
-const html = read(panel.entry)
-assert.ok(Buffer.byteLength(html) <= 10 * 1024 * 1024)
+assert.deepEqual(m.contributes.panels, [
+  {
+    id: 'runtime',
+    title: 'Doca',
+    icon: 'activity',
+    entry: 'panel/index.html',
+    ui: 'html',
+    whenHidden: 'keep',
+  },
+])
+const html = read('panel/index.html')
+assert.ok(Buffer.byteLength(html) < 10 * 1024 * 1024)
 assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+rel=["']stylesheet["']|<iframe\b|<base\b/i)
 assert.match(html, /<style>[\s\S]+?<\/style>/)
-assert.match(html, /Demonstração/)
-assert.match(html, /Mac simulado/)
+assert.match(html, /inventory\.read/)
+assert.match(html, /workspace\.readContext/)
+assert.ok(html.includes(version))
 const scripts = [...html.matchAll(/<script type="module">([\s\S]+?)<\/script>/g)]
 assert.equal(scripts.length, 1)
 const script = scripts[0][1]
@@ -36,4 +48,29 @@ const syntax = spawnSync(process.execPath, ['--input-type=module', '--check'], {
 })
 assert.equal(syntax.status, 0, syntax.error?.message ?? syntax.stderr.slice(0, 300))
 assert.ok(read('panel/THIRD_PARTY.md').includes('react'))
-console.log('Painel autocontido verificado. Execute orca plugin validate . no Mac.')
+const targets = readdirSync('worker').sort()
+assert.deepEqual(
+  targets,
+  readdirSync('native')
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => f.replace(/\.ts$/, '.js'))
+    .sort(),
+)
+for (const file of ['panel/index.html', ...targets.map((f) => 'worker/' + f)]) {
+  const content = read(file)
+  assert.ok(
+    !/MockRuntimeBridge|fixtures\(|Demonstração|Mac simulado|Dia normal|42810|43570|Aurora|Boreal|\/Users\/[^/]+\/|\.test\.mjs/.test(
+      content,
+    ),
+    'Artefato indevido em ' + file,
+  )
+  if (file.endsWith('.js')) {
+    assert.equal(spawnSync(process.execPath, ['--check', file]).status, 0)
+    for (const [, dep] of content.matchAll(/(?:from |import\()['"]([^'"]+)['"]/g))
+      assert.ok(
+        dep.startsWith('node:') || (dep.startsWith('./') && targets.includes(dep.slice(2))),
+        'Módulo não empacotado',
+      )
+  }
+}
+console.log('Doca ' + version + ' • HTML isolado e ' + targets.length + ' módulos ESM verificados.')

@@ -2,25 +2,39 @@
   "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
   "manifestVersion": 2,
   "id": "runtime",
-  "name": "Runtime",
-  "version": "0.1.0",
-  "description": "Painel de demonstração para Node, Python, worktrees, OrbStack, portas e acessos temporários. Os dados e as ações são simulados.",
-  "author": { "name": "pedro-fagundes", "url": "https://github.com/pedro-fagundes" },
+  "name": "Doca",
+  "version": "0.2.0",
+  "description": "Processos Node e Python, portas e containers locais por workspace e worktree no macOS.",
+  "author": {
+    "name": "pedro-fagundes",
+    "url": "https://github.com/pedro-fagundes"
+  },
   "repository": "https://github.com/pedro-fagundes/orca-runtime",
   "license": "MIT",
-  "engines": { "orca": ">=1.4.291" },
-  "execution": "sandboxed-ui",
-  "capabilities": [],
+  "engines": {
+    "orca": ">=1.4.315"
+  },
+  "execution": "trusted-worker",
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    }
+  ],
   "contributes": {
     "panels": [
       {
         "id": "runtime",
-        "title": "Runtime",
+        "title": "Doca",
         "icon": "activity",
         "entry": "panel/index.html",
         "ui": "html",
         "whenHidden": "keep"
       }
     ]
-  }
+  },
+  "main": "worker/index.js",
+  "pluginApi": 1
 }

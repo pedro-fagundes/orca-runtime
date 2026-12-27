@@ -1,36 +1,38 @@
 {
   "name": "orca-runtime",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/standalone.mjs && node scripts/check-panel.mjs",
-    "test": "node --test tests/*.test.*",
-    "preview": "vite preview",
-    "build:offline": "npm run build",
-    "format": "prettier --write src/ tests/ scripts/ vite.config.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "check:sdk": "orca plugin types . && tsc -p tsconfig.sdk.json",
+    "build:worker": "tsc -p tsconfig.worker.json",
+    "build": "npm run build:worker && tsc --noEmit && vite build && node scripts/standalone.mjs && node scripts/check-panel.mjs",
+    "test": "npm run build:worker && node --test tests/*.test.mjs",
+    "format": "prettier --write src/ native/ tests/ scripts/ vite.config.ts",
     "check:panel": "node scripts/check-panel.mjs"
   },
   "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.14",
+    "@radix-ui/react-popover": "^1.1.14",
+    "@radix-ui/react-tooltip": "^1.2.7",
+    "lucide-react": "^0.525.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "lucide-react": "^0.525.0",
-    "zustand": "^5.0.6",
-    "@radix-ui/react-dialog": "^1.1.14",
-    "@radix-ui/react-tooltip": "^1.2.7",
-    "@radix-ui/react-popover": "^1.1.14"
+    "zustand": "^5.0.6"
   },
   "devDependencies": {
-    "vite": "^7.0.4",
-    "@vitejs/plugin-react": "^4.6.0",
-    "typescript": "^5.8.3",
+    "@tailwindcss/vite": "^4.1.11",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.6.0",
+    "prettier": "3.6.2",
     "tailwindcss": "^4.1.11",
-    "@tailwindcss/vite": "^4.1.11",
-    "prettier": "3.6.2"
+    "typescript": "^5.8.3",
+    "vite": "^7.0.4"
   },
   "prettier": {
     "semi": false,
