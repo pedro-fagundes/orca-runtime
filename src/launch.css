@@ -1,0 +1,472 @@
+/* The run assistant is sized by its dialog, including in Orca's narrow panel. */
+.lr-form {
+  container: launch / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lr-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lr-steps li,
+.lr-steps button {
+  min-width: 0;
+  width: 100%;
+}
+.lr-steps button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 41px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.lr-index {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.lr-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 18px;
+}
+.lr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.lr-grid > *,
+.lr-field,
+.lr-main {
+  min-width: 0;
+}
+.lr-field,
+.lr-set {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lr-field select,
+.lr-field input {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.lr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.lr-between {
+  justify-content: space-between;
+}
+.lr-head,
+.lr-tag,
+.lr-target,
+.lr-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lr-form svg {
+  flex-shrink: 0;
+}
+.lr-head {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.lr-choice {
+  width: 100%;
+  text-align: left;
+  padding: 10px 11px;
+  position: relative;
+  min-width: 0;
+}
+.lr-choice input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+  opacity: 0;
+}
+.lr-choices {
+  gap: 8px;
+}
+.lr-target {
+  justify-content: space-between;
+  margin-bottom: 4px;
+  gap: 5px;
+}
+.lr-tag {
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0.025em;
+  line-height: 1.5;
+}
+.lr-caption {
+  overflow-wrap: anywhere;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.lr-caption,
+.lr-choice,
+.lr-path,
+.lr-value {
+  overflow-wrap: anywhere;
+}
+.lr-path {
+  font-size: 12px;
+}
+.lr-note {
+  padding: 10px 12px;
+  align-items: flex-start;
+  gap: 9px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.lr-note > svg {
+  margin-top: 2px;
+}
+.lr-main {
+  flex: 1;
+}
+.lr-note .lr-row {
+  margin-top: 7px;
+}
+.lr-summary,
+.lr-checklist {
+  padding: 0;
+  margin: 0;
+}
+.lr-summary {
+  padding: 10px 12px;
+}
+.lr-summary .lr-row {
+  gap: 4px 9px;
+}
+.lr-check {
+  display: grid;
+  grid-template-columns: 16px minmax(88px, 120px) 1fr;
+  column-gap: 8px;
+  padding: 9px 0;
+  align-items: baseline;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lr-check > svg {
+  align-self: start;
+  margin-top: 1px;
+}
+.lr-check dt,
+.lr-check dd {
+  margin: 0;
+  min-width: 0;
+}
+@container launch (max-width: 475px) {
+  .lr-page {
+    gap: 13px;
+    padding-block: 14px;
+  }
+  .lr-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .lr-choices {
+    gap: 6px;
+  }
+  .lr-choice {
+    padding: 8px 10px;
+  }
+  .lr-check {
+    grid-template-columns: 16px minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .lr-check dd {
+    grid-column: 2;
+  }
+  .lr-steps button {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
+@container launch (max-width: 340px) {
+  .lr-steps .lr-index {
+    display: none;
+  }
+}
+.lr-form {
+  color: var(--text);
+  margin-block: -12px -16px;
+}
+.lr-steps {
+  border-bottom: 1px solid var(--line);
+}
+.lr-steps button {
+  color: var(--muted);
+  cursor: pointer;
+}
+.lr-steps button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.lr-steps button[aria-current='step'] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.lr-steps button:disabled {
+  cursor: not-allowed;
+  color: var(--dim);
+}
+.lr-index {
+  color: inherit;
+  background: var(--hover);
+}
+.lr-index svg {
+  width: 12px;
+  height: 12px;
+}
+.lr-steps button[aria-current='step'] .lr-index {
+  background: var(--tint);
+}
+.lr-field,
+.lr-head {
+  color: var(--text);
+}
+.lr-head svg,
+.lr-note > svg {
+  color: var(--muted);
+  width: 15px;
+  height: 15px;
+}
+.lr-note,
+.lr-summary {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 7px;
+}
+.lr-note.lr-warning,
+.lr-note.lr-error {
+  border-color: color-mix(in srgb, currentColor 34%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  overflow-wrap: anywhere;
+}
+.lr-note.lr-warning > svg,
+.lr-note.lr-error > svg {
+  color: inherit;
+}
+.lr-note .lr-row.lr-main {
+  margin-top: 0;
+}
+.lr-note .lr-main {
+  overflow-wrap: anywhere;
+}
+.lr-note strong {
+  font-weight: 600;
+}
+.lr-grid .lr-choice {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 7px;
+  display: block;
+  cursor: pointer;
+  margin: 0;
+  line-height: 1.3;
+}
+.lr-grid .lr-choice:hover {
+  background: var(--hover);
+}
+.lr-grid .lr-choice.lr-on {
+  border-color: color-mix(in srgb, var(--accent) 77%, var(--line));
+  background: var(--tint);
+}
+.lr-choice:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lr-choice.lr-on svg {
+  color: var(--accent);
+}
+.lr-choice .lr-caption {
+  font-weight: 400;
+}
+.lr-choice .lr-caption svg {
+  width: 14px;
+  height: 14px;
+}
+.lr-choice .lr-tag {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lr-choice .lr-tag.lr-test {
+  color: var(--amber);
+}
+.lr-choice .lr-tag.lr-remote {
+  color: var(--purple);
+}
+.lr-none {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  cursor: pointer;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.lr-none input[type='radio'] {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.lr-none.lr-on {
+  color: var(--accent);
+}
+.lr-noport {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+}
+.lr-fix {
+  margin-top: 6px;
+}
+.lr-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+}
+.lr-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lr-link svg {
+  width: 14px;
+  height: 14px;
+}
+.lr-field input[readonly] {
+  background: var(--hover);
+  color: var(--muted);
+}
+.lr-check + .lr-check {
+  border-top: 1px solid var(--line);
+}
+.lr-checklist .lr-check > svg {
+  width: 15px;
+  height: 15px;
+}
+.lr-check dt {
+  font-weight: 500;
+}
+.lr-page .lr-checklist {
+  margin-block: -5px;
+}
+.lr-ok {
+  color: var(--green);
+}
+.lr-warn,
+.lr-warning {
+  color: var(--amber);
+}
+.lr-fail,
+.lr-error {
+  color: var(--red);
+}
+.lr-spin {
+  animation: lr-rotate 0.9s linear infinite;
+  color: var(--accent);
+}
+@keyframes lr-rotate {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lr-spin {
+    animation: none;
+  }
+}
+
+@media (max-height: 650px) {
+  .lr-page {
+    padding-block: 12px;
+    gap: 11px;
+  }
+  .lr-check {
+    padding-block: 7px;
+  }
+  .lr-grid .lr-choice {
+    padding: 8px 10px;
+  }
+  .lr-set,
+  .lr-field {
+    gap: 5px;
+  }
+}
+@media (max-width: 520px) {
+  .lr-form {
+    margin-block: -6px -8px;
+  }
+}
+@media (max-width: 330px) {
+  .modal:has(.lr-form) .modal-footer {
+    gap: 5px;
+  }
+  .modal:has(.lr-form) .modal-footer .btn {
+    padding-inline: 7px;
+  }
+}
+
+.lr-profiles .lr-field > .lr-row {
+  min-height: 21px;
+}
+.lr-profile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 0;
+}
+.lr-profiles select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.lr-summary .lr-head {
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-height: 650px) {
+  .lr-profile-meta {
+    gap: 0;
+  }
+}

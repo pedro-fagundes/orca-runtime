@@ -1,0 +1,273 @@
+.agent-flag {
+  font-size: 10px;
+  line-height: 15px;
+  border-radius: 4px;
+  margin-left: 6px;
+  padding: 1px 4px;
+  color: var(--purple);
+  background: color-mix(in srgb, var(--purple) 12%, transparent);
+  vertical-align: 1px;
+}
+.agent-view {
+  margin: 0 auto;
+  container: agent / inline-size;
+}
+.agent-root {
+  display: flex;
+  align-items: end;
+  gap: 20px;
+  padding: 15px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.agent-root label {
+  flex-basis: 330px;
+  max-width: 100%;
+  min-width: 0;
+  gap: 8px;
+}
+.agent-path {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  align-self: center;
+}
+.agent-path .row {
+  font-size: 13px;
+}
+.agent-path > .mono {
+  color: var(--muted);
+  font-size: 12px;
+}
+.agent-steps {
+  border-bottom: 1px solid var(--line);
+  padding-top: 10px;
+  gap: 22px;
+}
+.agent-steps button {
+  height: 45px;
+  font-size: 14px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.agent-steps button[aria-current='step'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+.agent-editor > .notice {
+  margin-top: 20px;
+}
+.agent-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 0 16px;
+}
+.agent-files {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.agent-files > span:not(.badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.agent-files svg {
+  height: 14px;
+  width: 14px;
+}
+.agent-group {
+  border-block: 1px solid var(--line);
+}
+.agent-recipe {
+  display: grid;
+  grid-template-columns: 18px minmax(126px, 1fr) minmax(150px, 1.3fr) minmax(105px, 0.75fr) 80px;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+  padding: 12px 8px;
+  cursor: pointer;
+}
+.agent-recipe:hover {
+  background: var(--hover);
+}
+.agent-recipe strong {
+  color: var(--text);
+  font-size: 14px;
+}
+.agent-recipe .mono {
+  justify-self: end;
+  font-size: 13px;
+}
+.agent-recipe + .agent-recipe {
+  border-top: 1px solid var(--hair);
+}
+.agent-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.agent-fields label,
+.agent-opts label {
+  min-width: 0;
+}
+.agent-fields select,
+.agent-opts select {
+  background-color: var(--field);
+}
+.agent-opts > label {
+  max-width: 420px;
+}
+.agent-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+.agent-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+  justify-content: flex-end;
+}
+.agent-actions > .ghost {
+  margin-right: auto;
+}
+.agent-files-nav {
+  margin-bottom: -14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+}
+.agent-files-nav > button:not(.icon-btn) {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 6px 8px;
+  border-radius: 5px;
+}
+.agent-files-nav > button.current {
+  color: var(--accent);
+  background: var(--tint);
+}
+.agent-files-nav > .row {
+  margin-left: auto;
+  padding-right: 5px;
+}
+.agent-files-nav strong.row {
+  margin-left: 0;
+  margin-right: auto;
+}
+.agent-code {
+  padding: 12px 0;
+  line-height: 1.55;
+  font-size: 13px;
+  min-height: 175px;
+  max-height: clamp(165px, 32vh, 480px);
+  overflow: auto;
+  background: var(--terminal);
+  border: 1px solid var(--line);
+  border-top: none;
+  padding-inline: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-code span {
+  display: block;
+  margin: 0 -14px;
+  padding: 0 14px;
+  color: var(--muted);
+}
+.agent-code .ag-add {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 5%, transparent);
+}
+.agent-code .ag-del {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 6%, transparent);
+}
+@container agent (max-width:720px) {
+  .agent-root {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .agent-path {
+    align-self: stretch;
+    gap: 5px;
+  }
+  .agent-root label {
+    flex: auto;
+  }
+  .agent-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .agent-steps button {
+    font-size: 13px;
+  }
+  .agent-recipe {
+    grid-template-columns: 17px 1fr minmax(90px, auto);
+    gap: 5px 10px;
+  }
+  .agent-recipe > span:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+    overflow-wrap: anywhere;
+  }
+  .agent-recipe > span:nth-child(4) {
+    grid-row: 1;
+    grid-column: 3;
+    text-align: right;
+  }
+  .agent-recipe > .mono {
+    grid-column: 3;
+  }
+}
+@container agent (max-width:465px) {
+  .agent-fields {
+    grid-template-columns: 1fr;
+  }
+  .agent-steps {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .agent-steps button svg {
+    display: none;
+  }
+  .agent-steps button {
+    font-size: 12px;
+  }
+  .agent-path > .mono {
+    font-size: 12px;
+  }
+  .agent-actions .btn {
+    padding: 7px 9px;
+  }
+  .agent-actions > .ghost {
+    margin-right: 0;
+  }
+  .agent-recipe {
+    padding: 10px 1px;
+  }
+  .agent-recipe strong {
+    font-size: 13px;
+  }
+  .agent-recipe span {
+    font-size: 12px;
+  }
+  .agent-files {
+    gap: 9px;
+  }
+}
