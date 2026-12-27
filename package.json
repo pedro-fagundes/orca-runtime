@@ -1,6 +1,6 @@
 {
   "name": "orca-runtime",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -8,7 +8,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "check:sdk": "orca plugin types . && tsc -p tsconfig.sdk.json",
-    "build:worker": "tsc -p tsconfig.worker.json",
+    "build:worker": "tsc -p tsconfig.worker.json && node scripts/dependencies.mjs",
     "build": "npm run build:worker && tsc --noEmit && vite build && node scripts/standalone.mjs && node scripts/check-panel.mjs",
     "test": "npm run build:worker && node --test tests/*.test.mjs",
     "format": "prettier --write src/ native/ tests/ scripts/ vite.config.ts",
@@ -28,11 +28,16 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/semver": "^7.8.0",
     "@vitejs/plugin-react": "^4.6.0",
+    "esbuild": "^0.27.3",
     "prettier": "3.6.2",
+    "semver": "^7.8.6",
+    "smol-toml": "^1.9.1",
     "tailwindcss": "^4.1.11",
     "typescript": "^5.8.3",
-    "vite": "^7.0.4"
+    "vite": "^7.0.4",
+    "yaml": "^2.9.0"
   },
   "prettier": {
     "semi": false,
