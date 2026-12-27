@@ -1,5 +1,5 @@
 // JSON shared by the isolated HTML frame and the worker. No machine-specific defaults.
-export const version = '0.2.0'
+export const version = '0.3.0'
 export type Warning = { source: string; reason: string; action: string }
 export type Checkout = { root: string; common: string; branch: string; head: string }
 export type Workspace = {
@@ -46,6 +46,8 @@ export type Observed = Evidence & {
   processes: ProcessInfo[]
   cwd?: string
   category: 'runtime' | 'tool' | 'listener' | 'transport'
+  managedId?: string
+  linked?: boolean
   origin: string
 }
 export type Container = Evidence & {
@@ -73,6 +75,7 @@ export type Snapshot = {
   warnings: Warning[]
   workspaces: Workspace[]
   groups: Observed[]
+  managed?: import('./control.ts').View
   docker: Docker
 }
 export type Scope = 'workspace' | 'project' | 'host' | 'unlinked'

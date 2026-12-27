@@ -36,7 +36,9 @@ import { preference, remember } from './preferences.ts'
 import { matches, rows, type Entry, type Page } from './rows.ts'
 import { Details, stamp } from './Details.tsx'
 import './base.css'
+import { Manage } from './Manage.tsx'
 import './layout.css'
+import './manage.css'
 
 const tabs = [
   { id: 'runtime', label: 'Aplicações', icon: Activity },
@@ -95,6 +97,7 @@ function App() {
   const [now, clock] = useState(Date.now)
   const [page, go] = useState<Page>('runtime')
   const [query, search] = useState('')
+  const [manage, showManage] = useState<string | undefined>()
   const [picked, open] = useState('')
   const [collapsed, collapse] = useState(() => preference('collapse', false))
   const searchRef = useRef<HTMLInputElement>(null)
@@ -130,7 +133,7 @@ function App() {
   }, [picked, selected])
   useEffect(() => {
     function handle(e: KeyboardEvent) {
-      if (picked || e.ctrlKey || e.metaKey || e.altKey) return
+      if (manage !== undefined || picked || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === '/' && document.activeElement !== searchRef.current) {
         e.preventDefault()
         searchRef.current?.focus()
@@ -139,7 +142,7 @@ function App() {
     }
     document.addEventListener('keydown', handle)
     return () => document.removeEventListener('keydown', handle)
-  }, [picked, query])
+  }, [picked, query, manage])
   return (
     <main>
       <header className="top">
@@ -149,6 +152,17 @@ function App() {
         <h1>Doca</h1>
         <small>v{version}</small>
         <span className="spacer" />
+        {data && !error && (
+          <button
+            className="launch"
+            title="Execuções e receitas"
+            aria-label="Execuções e receitas"
+            onClick={() => showManage('')}
+          >
+            <Play />
+            <span>Executar</span>
+          </button>
+        )}
         <button
           className="icon"
           onClick={() => {
@@ -378,7 +392,20 @@ function App() {
           {collapsed ? <ChevronsRight /> : <ChevronsLeft />}
         </button>
       </footer>
-      {selected && data && <Details row={selected} data={data} close={() => open('')} />}
+      {selected && data && (
+        <Details
+          row={selected}
+          data={data}
+          close={() => open('')}
+          manage={(id) => {
+            open('')
+            showManage(id)
+          }}
+        />
+      )}
+      {data && manage !== undefined && (
+        <Manage focusId={manage} data={data} active={active} close={() => showManage(undefined)} />
+      )}
     </main>
   )
 }

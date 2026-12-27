@@ -1,3 +1,4 @@
+import { statusNames } from './operations.ts'
 import type { Container, Observed, Snapshot, Scope, Workspace } from '../native/model.ts'
 import { visible } from '../native/model.ts'
 export type Page = 'runtime' | 'ports' | 'docker' | 'tool' | 'workspace'
@@ -71,13 +72,23 @@ export function rows(data: Snapshot, scope: Scope, context: Workspace | undefine
     const label = g.name
     const meta = summarize([title, branch, kindNames[g.kind]])
     const extra = ports.length ? ':' + summarize(ports) : 'PID ' + p.pid
-    const state = g.category === 'transport' ? 'Transporte' : ports.length ? 'Escuta' : 'Ativo'
+    const managed = g.managedId ? data.managed?.runs.find((r) => r.id === g.managedId) : undefined
+    const state = managed
+      ? statusNames[managed.status]
+      : g.linked
+        ? 'Vinculado'
+        : g.category === 'transport'
+          ? 'Transporte'
+          : ports.length
+            ? 'Escuta'
+            : 'Ativo'
     entries.push({
       id: g.id,
       label,
       meta,
       state,
-      tone: !w && !g.projectId && page === 'runtime' ? 'warn' : 'ok',
+      tone:
+        managed?.status === 'unhealthy' ? 'bad' : !w && !g.projectId && page === 'runtime' ? 'warn' : 'ok',
       extra,
       run: g,
       workspace: w,

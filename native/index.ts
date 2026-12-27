@@ -1,4 +1,5 @@
-import { collect, Inventory, type WorkspaceSource } from './inventory.ts'
+import { interactive, panelOperation } from './panel.ts'
+import { Inventory, type WorkspaceSource } from './inventory.ts'
 import { validRequest, type Reply } from './model.ts'
 type Disposable = { dispose(): void }
 export type Caller = {
@@ -42,7 +43,7 @@ export default function activate(orca: WorkerHost) {
         : undefined,
   }
   const inventory = new Inventory(
-    (signal) => collect(source, signal),
+    (signal) => interactive(source, signal),
     (revision) => {
       orca.panels.post('inventory.changed', { epoch: inventory.epoch, revision })
     },
@@ -69,7 +70,13 @@ export default function activate(orca: WorkerHost) {
       refusal('action_failed', 'Coleta local interrompida. Atualize para tentar novamente.')
     }
   })
+  const manage = orca.panels.handle('doca.operation', async (input, ctx) => {
+    if (!['workspace:read', 'agent:read'].every((c) => orca.grantedCapabilities.includes(c)))
+      refusal('capability_denied', 'Revise o acesso do Doca.')
+    return panelOperation(inventory, input, ctx.signal)
+  })
   shutdown = () => {
+    manage.dispose()
     request.dispose()
     inventory.stop()
   }

@@ -1,0 +1,181 @@
+.launch,
+.secondary,
+.manage .action,
+.modes,
+.inline,
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.launch,
+.secondary,
+.modes button,
+.pick {
+  border: 1px solid var(--line);
+  padding: 5px 9px;
+  font-weight: 530;
+  font-size: 12px;
+  background: var(--field);
+  border-radius: 5px;
+}
+.launch {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: transparent;
+  font-size: 11px;
+  padding: 4px 7px;
+}
+.launch svg,
+.action svg {
+  width: 13px;
+  height: 13px;
+}
+.manage fieldset {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 0;
+  margin: 0;
+  border: 0;
+}
+.manage label,
+.manage .card,
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.manage label,
+.manage p,
+.manage summary {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.manage summary {
+  font-weight: 550;
+  color: var(--text);
+}
+.manage details p {
+  margin: 7px 0;
+}
+.manage select,
+.manage input,
+.linker select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  height: 31px;
+  border-radius: 5px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--text);
+  font-size: 12px;
+}
+.manage .path,
+.manage pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 11px/1.55 var(--mono);
+  max-width: 100%;
+}
+.manage pre {
+  overflow: auto;
+  max-height: 320px;
+  border: 1px solid var(--hair);
+  background: var(--bg);
+  padding: 8px;
+}
+.manage .positive {
+  color: var(--green);
+}
+.manage .danger {
+  color: var(--red);
+}
+.manage .card {
+  padding: 11px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  gap: 8px;
+}
+.manage .action,
+.secondary {
+  justify-content: center;
+}
+.manage .action {
+  min-height: 30px;
+}
+.manage .step {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.manage .modes {
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 9px;
+  flex-wrap: wrap;
+}
+.modes button {
+  flex: 1;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 3px;
+  font-size: 11.5px;
+  border: 0;
+}
+.modes button[aria-pressed='true'],
+.pick[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.manage .pick {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  text-align: left;
+  padding: 8px 10px;
+}
+.inline.actions {
+  flex-wrap: wrap;
+}
+.manage .inline > button:not(.icon) {
+  flex: 1;
+}
+.manage .note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.manage .note:before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+@media (max-width: 330px) {
+  .launch span {
+    display: none;
+  }
+  .modes button {
+    flex-basis: 40%;
+  }
+  .manage .inline.actions > button {
+    flex-basis: 70px;
+  }
+}
+@media (max-width: 250px) {
+  .top {
+    gap: 3px;
+  }
+  .top .icon {
+    width: 22px;
+  }
+  .launch {
+    padding-inline: 4px;
+  }
+}

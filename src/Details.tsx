@@ -1,6 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { invoke, statusNames } from './operations.ts'
+import { bridge } from './bridge.ts'
+import { useState, type ReactNode } from 'react'
 import type { Entry } from './rows.ts'
 import { summarize } from './rows.ts'
 import type { Snapshot } from '../native/model.ts'
@@ -13,9 +15,31 @@ export function Field({ name, children }: { name: string; children: ReactNode })
   )
 }
 export const stamp = (time: number) => new Date(time).toLocaleTimeString('pt-BR')
-export function Details({ row, data, close }: { row: Entry; data: Snapshot; close: () => void }) {
+export function Details({
+  row,
+  data,
+  close,
+  manage,
+}: {
+  row: Entry
+  data: Snapshot
+  close: () => void
+  manage: (id: string) => void
+}) {
   const { run: g, workspace: w, container: c } = row
   const item = g ?? c
+  const [to, setTo] = useState('')
+  const [error, setError] = useState('')
+  const managed = g?.managedId ? data.managed?.runs.find((r) => r.id === g.managedId) : undefined
+  async function link(action: 'link' | 'unlink') {
+    try {
+      await invoke({ action, target: g?.id, workspaceId: to })
+      close()
+      window.setTimeout(bridge.refresh, 550)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
   const code = item?.git ?? w?.git
   return (
     <Dialog.Root open onOpenChange={(opened) => !opened && close()}>
@@ -35,7 +59,13 @@ export function Details({ row, data, close }: { row: Entry; data: Snapshot; clos
             <dl>
               {item && (
                 <>
-                  <Field name="Controle">Observado • somente leitura</Field>
+                  <Field name="Controle">
+                    {managed
+                      ? 'Gerenciado'
+                      : g?.linked
+                        ? 'Vinculado • somente leitura'
+                        : 'Observado • somente leitura'}
+                  </Field>
                   <Field name="Origem">
                     {g ? g.origin : data.docker.engine + ' · ' + data.docker.context}
                   </Field>
@@ -81,7 +111,7 @@ export function Details({ row, data, close }: { row: Entry; data: Snapshot; clos
                   </Field>
                 </>
               )}
-              {g && (
+              {g && !managed && (
                 <>
                   <Field name="Saúde">
                     {g.kind === 'tunnel'
@@ -91,6 +121,58 @@ export function Details({ row, data, close }: { row: Entry; data: Snapshot; clos
                   <Field name="Dependências">Não declaradas para esta execução externa</Field>
                   <Field name="Logs">O Doca não capturou a saída deste processo externo.</Field>
                 </>
+              )}
+              {managed && (
+                <>
+                  <Field name="Estado">
+                    {statusNames[managed.status]} · {managed.probe}
+                  </Field>
+                  <Field name="Dependências">
+                    {managed.dependencies
+                      .map((id) => data.managed?.runs.find((r) => r.id === id)?.recipe ?? id)
+                      .join(', ') || 'Nenhuma receita'}
+                  </Field>
+                  <Field name="Endereço">{managed.url ?? 'Sem URL HTTP declarada'}</Field>
+                  <Field name="Ciclo de vida">
+                    <button className="link" onClick={() => manage(managed.id)}>
+                      Gerenciar e ver logs
+                    </button>
+                  </Field>
+                </>
+              )}
+              {g?.category === 'runtime' && !managed && (
+                <Field name="Associação">
+                  <div className="linker">
+                    {g.linked ? (
+                      <button className="link" onClick={() => link('unlink')}>
+                        Remover vínculo
+                      </button>
+                    ) : (
+                      <>
+                        <select
+                          aria-label="Workspace de destino"
+                          value={to}
+                          onChange={(e) => setTo(e.target.value)}
+                        >
+                          <option value="">Vincular a…</option>
+                          {data.workspaces
+                            .filter((w) => w.local && !w.home && w.exists)
+                            .map((w) => (
+                              <option key={w.id} value={w.id}>
+                                {w.project} · {w.name}
+                              </option>
+                            ))}
+                        </select>
+                        {to && (
+                          <button className="link" onClick={() => link('link')}>
+                            Confirmar vínculo visual
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {error && <p role="alert">{error}</p>}
+                  </div>
+                </Field>
               )}
               {c && (
                 <>

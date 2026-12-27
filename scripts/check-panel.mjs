@@ -37,6 +37,11 @@ assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+rel=["']stylesheet["']|<if
 assert.match(html, /<style>[\s\S]+?<\/style>/)
 assert.match(html, /inventory\.read/)
 assert.match(html, /workspace\.readContext/)
+assert.match(html, /doca\.operation/)
+assert.match(read('worker/cli.js'), /^#!\/usr\/bin\/env node/)
+assert.match(read('worker/supervisor.js'), /createServer/)
+assert.match(read('worker/guard.js'), /disconnect/)
+assert.doesNotMatch(html, /node:child_process|node:fs|node:net|node:crypto/)
 assert.ok(html.includes(version))
 const scripts = [...html.matchAll(/<script type="module">([\s\S]+?)<\/script>/g)]
 assert.equal(scripts.length, 1)
