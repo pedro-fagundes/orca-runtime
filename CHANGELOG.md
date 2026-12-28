@@ -2,15 +2,16 @@
 
 ## 0.4.0
 
-- Edição guiada de receitas, portas, prontidão, Compose, bancos e perfis. A aprovação se aplica ao checkout e à revisão escolhidos.
+- Ativação de perfis por checkout e ambiente para as receitas e seus bancos. A revisão das credenciais é separada da autorização dos comandos.
 - Novo acesso `secrets:own`. Revise a permissão no Orca antes de usar o cofre. Importação inerte, verificação explícita de identidade AWS, perfis separados por escopo, versão e ambiente, validade estrita e revogação local. Uma identidade válida não comprova o vencimento.
 - Prazos por processo e dependência, interrupção seletiva e retomada manual. A renovação invalida prévias antigas. A CLI e o painel compartilham o supervisor por usuário.
-- Recuperação de recursos Compose mediante conferência de identidade e prévia. O supervisor de login é opcional e requer confirmação própria. O comportamento durante suspensão do sistema não é garantido. Veja [limites, testes e reversão](ACESSOS.md).
+- O supervisor de login é opcional e requer confirmação própria. O comportamento durante suspensão do sistema não é garantido. Veja [limites, testes e reversão](ACESSOS.md).
 - Antes de voltar à 0.3, encerre as execuções pelo histórico e resolva as pendências de recursos próprios. Revogue os acessos que não pretende manter. Remova o supervisor de login, se o tiver instalado, antes de trocar o código. Mantenha painel e CLI na mesma versão.
 
 ## 0.3.0
 
 - Descoberta local, validação e revisão de receitas, criação de worktrees, controle por ID, prévia de portas, logs filtrados e associação visual de processos externos.
+- Editor guiado de receitas e dependências. O Doca relê uma importação ao confirmar, verifica pré-condições Python e conserva recibos para revisar a liberação de recursos Compose.
 - CLI local e painel usam o mesmo serviço. O supervisor sob demanda abre um socket Unix privado e inicia somente entradas aprovadas. O Doca não instala serviços de login automaticamente.
 - Recursos locais Compose, alvos de banco declarados e transporte SSH com verificação de destino. As credenciais remotas permanecem bloqueadas na ausência de um provedor validado.
 - As capacidades declaradas no Orca são as mesmas da 0.2. O worker passa a gravar o cadastro privado e pode executar receitas autorizadas e controlar os processos que iniciou. Antes de reverter, pare suas execuções pelo histórico. As configurações locais são independentes do Git.

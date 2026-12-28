@@ -22,15 +22,22 @@ export type Frame = {
   }
 }
 export function currentWorkspace(data: Snapshot | undefined, context: Context) {
-  const id = context?.workspaceId
-  if (!data || !id) return
-  const exact = data.workspaces.filter((w) => w.id === id)
-  if (exact.length === 1) return exact[0]
-  // Never substitute a similarly named workspace, directory or branch.
-  const ids = context.terminals.map((t) => t.id)
-  if (!ids.length) return
-  const byTerminal = data.workspaces.filter((w) => ids.every((v) => w.terminals?.includes(v)))
-  return byTerminal.length === 1 ? byTerminal[0] : undefined
+  if (!data || !context) return
+  if (context.workspaceId !== undefined) {
+    const exact = data.workspaces.filter((w) => w.id === context.workspaceId)
+    // A stale explicit ID must never redirect an action to another checkout.
+    return exact.length === 1 ? exact[0] : undefined
+  }
+  // Older contexts may omit the workspace ID. Only unique terminal IDs can locate it.
+  if (!context.terminals.length) return
+  let match: Workspace | undefined
+  for (const terminal of context.terminals) {
+    if (!terminal.id) return
+    const candidates = data.workspaces.filter((w) => w.terminals?.includes(terminal.id))
+    if (candidates.length !== 1 || (match && match !== candidates[0])) return
+    match = candidates[0]
+  }
+  return match?.local ? match : undefined
 }
 export type Issue = { title: string; detail: string; access?: boolean }
 export function issue(error: unknown): Issue {
