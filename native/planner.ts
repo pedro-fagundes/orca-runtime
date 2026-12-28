@@ -6,6 +6,7 @@ import { checkout, command, program } from './tools.ts'
 import { trusted, inspectRecipe } from './config.ts'
 import { order, type Recipe } from './schema.ts'
 import { meets } from './dependencies.ts'
+import { pythonCheck } from './python.ts'
 import { DocaError, exists, textFile } from './storage.ts'
 import { proposePort, listeners } from './network.ts'
 import { canControl, type Binding, type Control, type Plan, type Run, type Step } from './control.ts'
@@ -70,7 +71,8 @@ export async function executable(r: Recipe, dir: string, root: string) {
     if (!manager) throw new DocaError('missing_manager', 'Gerenciador ' + r.entry.manager + ' indisponível.')
     return { runtime: manager, version }
   }
-  return { runtime: file, version }
+  const python = r.runtime === 'python' ? await pythonCheck(file, file === venv, dir, r.entry) : undefined
+  return { runtime: file, version, python }
 }
 export function invocation(step: Step) {
   const r = step.recipe,

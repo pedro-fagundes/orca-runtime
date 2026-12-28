@@ -4,7 +4,7 @@ import { live, canControl } from './control.ts'
 import { version } from './model.ts'
 import { DocaError, fail, keyFor, publicError, statePath, save, readJSON, requireRoot } from './storage.ts'
 import { trusted } from './config.ts'
-import { plan, invocation, noAccess, type AccessCheck } from './planner.ts'
+import { plan, executable, invocation, noAccess, type AccessCheck } from './planner.ts'
 import { localPort, listeners, owners } from './network.ts'
 import { launch, readiness, stopManaged, waitReady, type Managed } from './lifecycle.ts'
 import { Resources, owned } from './resources.ts'
@@ -146,6 +146,14 @@ export class Engine {
     const table = reuse.length ? await listeners() : undefined
     for (const step of p.steps) {
       this.check(step.profiles)
+      if (!step.reuse) {
+        const runtime = await executable(step.recipe, step.dir, p.root)
+        if (runtime.runtime !== step.runtime || runtime.version !== step.version)
+          throw new DocaError(
+            'conflict',
+            'O runtime mudou desde a prévia. Confira a versão antes de iniciar.',
+          )
+      }
       // A prior grant can still be valid for a running service but superseded for new starts.
       if (step.profiles.length) await this.access.materialize(step.profiles)
       if (!step.reuse) continue

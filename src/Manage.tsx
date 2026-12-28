@@ -552,6 +552,13 @@ export function Manage(props: Args) {
                           {entry(s.recipe)} · {s.recipe.runtime} {s.version}
                         </p>
                         <p className="path">{s.dir}</p>
+                        {s.python && (
+                          <p>
+                            {s.python.virtual ? '.venv' : 'Python do sistema'} · Distribuições encontradas ·{' '}
+                            {s.python.checked}
+                            {s.python.skipped ? ' · Declarações para revisar · ' + s.python.skipped : ''}
+                          </p>
+                        )}
                         <p>
                           {envNames[s.recipe.environment]} · {s.database?.id ?? 'Sem banco'} ·{' '}
                           {s.recipe.aws ?? 'Sem AWS'}
@@ -569,7 +576,7 @@ export function Manage(props: Args) {
                         ))}
                         {s.port && (
                           <p>
-                            {s.requested !== s.port
+                            {s.requested !== undefined && s.requested !== s.port
                               ? 'Conflito em ' +
                                 s.requested +
                                 (s.ownerPid ? ' (PID ' + s.ownerPid + ')' : '') +

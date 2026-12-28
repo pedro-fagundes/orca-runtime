@@ -3,7 +3,7 @@ import { live, canControl } from "./control.js";
 import { version } from "./model.js";
 import { DocaError, fail, keyFor, publicError, statePath, save, readJSON, requireRoot } from "./storage.js";
 import { trusted } from "./config.js";
-import { plan, invocation, noAccess } from "./planner.js";
+import { plan, executable, invocation, noAccess } from "./planner.js";
 import { localPort, listeners, owners } from "./network.js";
 import { launch, readiness, stopManaged, waitReady } from "./lifecycle.js";
 import { Resources, owned } from "./resources.js";
@@ -133,6 +133,11 @@ export class Engine {
         const table = reuse.length ? await listeners() : undefined;
         for (const step of p.steps) {
             this.check(step.profiles);
+            if (!step.reuse) {
+                const runtime = await executable(step.recipe, step.dir, p.root);
+                if (runtime.runtime !== step.runtime || runtime.version !== step.version)
+                    throw new DocaError('conflict', 'O runtime mudou desde a prévia. Confira a versão antes de iniciar.');
+            }
             // A prior grant can still be valid for a running service but superseded for new starts.
             if (step.profiles.length)
                 await this.access.materialize(step.profiles);

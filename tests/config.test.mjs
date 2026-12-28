@@ -9,6 +9,8 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { validate, emptyConfig } from '../worker/schema.js'
 import { localPort } from '../worker/network.js'
 import { ps } from '../worker/processes.js'
+import { requirements } from '../worker/python.js'
+import { program } from '../worker/tools.js'
 const baseRecipe = {
   id: 'api',
   dir: '.',
@@ -261,3 +263,107 @@ test('Checkout alterado após revisão fica bloqueado antes da partida', async (
     await done
   }
 })
+
+test('Declarações Python identificam distribuições diretas, sem resolver URLs e marcadores', () => {
+  const parsed = requirements(
+    '[project]\ndependencies = ["Doca_App>=1.0", "Other[http]~=3.2"]',
+    'doca-app\n-r stale.txt\noption;python_version<"3.8"\nthing @ https://example.invalid/pkg\n',
+  )
+  assert.deepEqual([...parsed.names], ['doca-app', 'other'])
+  assert.equal(parsed.skipped, 3)
+})
+test(
+  'Agente Python • .venv sem pip, entrada e dependência ausentes, HTTP gerenciado e limpeza',
+  { skip: process.platform !== 'darwin', timeout: 55000 },
+  async (t) => {
+    const python = await program('python3')
+    if (!python) return t.skip('Python 3 indisponível')
+    const { root, call, base, env } = await fixture(t)
+    execFileSync(python, ['-I', '-B', '-m', 'venv', '--without-pip', '.venv'], {
+      cwd: root,
+      env,
+      stdio: 'ignore',
+      timeout: 15000,
+    })
+    const lease = await localPort(0)
+    const port = lease.port
+    await lease.release()
+    const supervisor = spawn(process.execPath, [daemon, '--foreground'], { cwd: base, env, stdio: 'ignore' })
+    const done = once(supervisor, 'exit')
+    try {
+      for (let i = 0; i < 40 && !call('status').view.online; i++) await pause(40)
+      assert.equal(call('status').view.supervisor, supervisor.pid)
+      const options = ['--recipe', 'py', '--owner', 'python-test']
+      const conf = {
+        ...doc,
+        recipes: [
+          {
+            ...baseRecipe,
+            id: 'py',
+            runtime: 'python',
+            entry: { kind: 'module', name: 'local_service' },
+            port: { mode: 'env', key: 'PORT', value: port },
+            health: { type: 'http', path: '/check' },
+          },
+        ],
+      }
+      const apply = () => {
+        const view = call('diff', [], conf)
+        call('apply', ['--expected', view.revision, '--confirm', view.confirm], conf)
+      }
+      apply()
+      assert.equal(call('plan', options, undefined, true).code, 'missing_module')
+      await writeFile(
+        join(root, 'local_service.py'),
+        [
+          'import os',
+          'from http.server import BaseHTTPRequestHandler, HTTPServer',
+          'open("started","w").close()',
+          'class Handle(BaseHTTPRequestHandler):',
+          '    def do_GET(self):',
+          '        self.send_response(200 if self.path == "/check" else 404)',
+          '        self.end_headers()',
+          'print("py-ready",flush=True)',
+          'HTTPServer(("127.0.0.1", int(os.environ["PORT"])),Handle).serve_forever()',
+        ].join('\n'),
+      )
+      const req = join(root, 'requirements.txt')
+      await writeFile(req, 'doca-no-such-project-test-only==0.0.0')
+      assert.equal(call('plan', options, undefined, true).code, 'review_required')
+      apply()
+      assert.equal(call('plan', options, undefined, true).code, 'dependencies_missing')
+      await writeFile(req, '# no dependencies\n')
+      apply()
+      const { plan } = call('plan', options)
+      assert.deepEqual(plan.steps[0].python, { virtual: true, checked: 0, skipped: 0 })
+      const source = join(root, 'local_service.py')
+      const entry = await readFile(source, 'utf8')
+      await writeFile(source, entry + '\n# changed')
+      assert.equal(call('plan', options, undefined, true).code, 'review_required')
+      await writeFile(source, entry)
+      await assert.rejects(access(join(root, 'started')))
+      const { run } = call('start', [...options, '--request', plan.request, '--confirm', plan.confirm])
+      assert.equal(run.status, 'ready')
+      assert.equal(run.url, 'http://127.0.0.1:' + port + '/check')
+      assert.ok(call('logs', ['--run', run.id]).logs.some((v) => v.text === 'py-ready'))
+      assert.equal(call('stop', ['--owner', 'python-test', '--run', run.id]).run.status, 'stopped')
+      assert.equal((await ps()).has(run.listener), false)
+      const released = await localPort(port)
+      await released.release()
+      t.diagnostic(
+        'Python ' +
+          plan.steps[0].version +
+          ' • ' +
+          run.id +
+          ' • listener ' +
+          run.listener +
+          ' e porta ' +
+          port +
+          ' liberados',
+      )
+    } finally {
+      if (supervisor.exitCode === null && !supervisor.signalCode) supervisor.kill('SIGTERM')
+      await done
+    }
+  },
+)

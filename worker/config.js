@@ -2,6 +2,7 @@ import { join, dirname } from 'node:path';
 import { lstat, mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { atomic, encode, hash, hostId, keyFor, secureDir, revision, statePath, textFile, requireRoot, exists, save, DocaError, fail, } from "./storage.js";
 import { checkout, inside, parallel, physical } from "./tools.js";
+import { pythonSignature } from "./python.js";
 import { stackSummary } from "./discovery.js";
 import { validate, safeRelative } from "./schema.js";
 const fileFor = (root) => statePath('projects', keyFor(root) + '.json');
@@ -91,9 +92,30 @@ export async function inspectRecipe(root, r) {
         text = (await textFile(await scopedFile(dir, entry.path), 1024 * 1024));
     }
     else {
-        text = (await textFile(join(dir, 'pyproject.toml'))) ?? entry.name;
+        const files = new Set();
+        for (const moduleName of [entry.name, entry.target?.split(':')[0]]) {
+            if (!moduleName)
+                continue;
+            const segments = moduleName.split('.');
+            const base = segments.join('/');
+            files.add(base + '.py');
+            files.add(base + '/__main__.py');
+            for (let i = 1; i <= segments.length; i++)
+                files.add(segments.slice(0, i).join('/') + '/__init__.py');
+        }
+        const inputs = [];
+        for (const path of files) {
+            if (!(await exists(join(dir, path))))
+                continue;
+            const value = await textFile(await scopedFile(dir, path), 1024 * 1024);
+            if (value === undefined)
+                throw new DocaError('conflict', 'A entrada Python mudou durante a revisão.');
+            inputs.push(path, hash(value));
+        }
+        text = JSON.stringify([entry, inputs]);
     }
-    return { dir, signature: hash(text) };
+    const python = r.runtime === 'python' ? await pythonSignature(dir) : undefined;
+    return { dir, signature: hash(text), ...(python ? { python } : {}) };
 }
 export async function fingerprint(root, config) {
     const git = await checkout(root);

@@ -67,6 +67,7 @@ export type Step = {
   recipe: Recipe
   runtime: string
   version: string
+  python?: { virtual: boolean; checked: number; skipped: number }
   dir: string
   port?: number
   requested?: number

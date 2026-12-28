@@ -54,7 +54,7 @@ export async function proposePort(
       return { port: value, requested: value }
     }
   }
-  if (port.mode === 'fixed' || requested != null)
+  if (port.mode === 'fixed')
     throw new DocaError(
       'port_busy',
       'Porta ' + value + ' ocupada' + (owner ? ' • ' + owner.name + ' (PID ' + owner.pid + ')' : '') + '.',

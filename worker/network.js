@@ -39,7 +39,7 @@ export async function proposePort(port, requested, reserved, table) {
             return { port: value, requested: value };
         }
     }
-    if (port.mode === 'fixed' || requested != null)
+    if (port.mode === 'fixed')
         throw new DocaError('port_busy', 'Porta ' + value + ' ocupada' + (owner ? ' • ' + owner.name + ' (PID ' + owner.pid + ')' : '') + '.', 'Confira o dono. O Doca não encerra processos externos.');
     for (let tries = 0; tries < 10; tries++) {
         const probe = await localPort(0);

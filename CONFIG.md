@@ -19,6 +19,12 @@ O painel e a CLI aceitam um objeto JSON fechado com `version` igual a `1`, e tr�
 
 A aprovação local associa a configuração, a branch, o commit e os arquivos de entrada verificados. Em pacotes, o Doca verifica o manifesto, não toda a árvore de código ou de dependências. Revise o código, scripts auxiliares e dependências antes de autorizar um checkout. Scripts aprovados têm o acesso do usuário local. A CLI não instala dependências. O runtime Node do supervisor deve estar em um diretório de binários local reconhecido. Python usa primeiro o executável da pasta `.venv` da receita.
 
+### Prévia em Python
+
+O Doca consulta os caminhos do interpretador em [modo isolado e sem carregar o módulo site](https://docs.python.org/3/using/cmdline.html) antes de iniciar a receita. Verifica a entrada local, inclusive arquivos dos módulos e o alvo ASGI, e os [nomes de distribuições instaladas](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) para dependências diretas simples de `pyproject.toml` e `requirements.txt`. A presença não comprova a versão de cada dependência. Marcadores condicionais, URLs e inclusões ficam para revisão. Um módulo fornecido apenas por um carregador personalizado pode exigir uma entrada de arquivo explícita.
+
+A mudança de uma declaração ou de um arquivo Python de entrada local invalida a revisão. Uma mudança no caminho ou na versão do runtime exige outra prévia. O Doca não executa os módulos do projeto na verificação. A partida usa o ambiente preparado do projeto.
+
 ## Compose e bancos
 
 - Um recurso inclui `id`, `file` relativo, `service`, `internal` e `published`. A porta TCP deve coincidir com a do arquivo. A partida usa a imagem local e rede padrão, sem build, download, execução de dependências implícitas ou leitura automática do arquivo de ambiente do projeto. Somente um subconjunto das opções Compose é aceito. Use volumes nomeados. O Doca não apaga volumes.

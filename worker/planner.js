@@ -6,6 +6,7 @@ import { checkout, command, program } from "./tools.js";
 import { trusted, inspectRecipe } from "./config.js";
 import { order } from "./schema.js";
 import { meets } from "./dependencies.js";
+import { pythonCheck } from "./python.js";
 import { DocaError, exists, textFile } from "./storage.js";
 import { proposePort, listeners } from "./network.js";
 import { canControl } from "./control.js";
@@ -60,7 +61,8 @@ export async function executable(r, dir, root) {
             throw new DocaError('missing_manager', 'Gerenciador ' + r.entry.manager + ' indisponível.');
         return { runtime: manager, version };
     }
-    return { runtime: file, version };
+    const python = r.runtime === 'python' ? await pythonCheck(file, file === venv, dir, r.entry) : undefined;
+    return { runtime: file, version, python };
 }
 export function invocation(step) {
     const r = step.recipe, e = r.entry;
