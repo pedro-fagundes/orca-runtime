@@ -67,6 +67,28 @@ test('As janelas não compartilham seleção e títulos não criam vínculos', (
   assert.equal(currentWorkspace(data, { workspaceId: 'two', terminals: [] }).id, 'two')
   assert.equal(currentWorkspace(data, { workspaceId: 'same', terminals: [] }), undefined)
 })
+test('Contexto sem ID requer terminais locais inequívocos. Um ID explícito nunca é substituído', () => {
+  const a = { id: 'alpha', local: true, terminals: ['a', 'b'] },
+    b = { id: 'beta', local: true, terminals: ['c'] },
+    remote = { id: 'remote', local: false, terminals: ['r'] }
+  const data = { workspaces: [a, b, remote] }
+  const context = (...ids) => ({ terminals: ids.map((id) => ({ id })) })
+  assert.equal(currentWorkspace(data, context('a', 'b')), a)
+  assert.equal(currentWorkspace(data, context('c')), b)
+  for (const ctx of [
+    null,
+    context(),
+    context('a', 'c'),
+    context(''),
+    context('no-match'),
+    context('r'),
+    { ...context('a'), workspaceId: 'removed' },
+  ])
+    assert.equal(currentWorkspace(data, ctx), undefined)
+  b.terminals.push('a')
+  assert.equal(currentWorkspace(data, context('a', 'b')), undefined)
+  assert.equal(currentWorkspace({ workspaces: [a, a] }, { ...context('b'), workspaceId: 'alpha' }), undefined)
+})
 test('Só migra as quatro preferências conhecidas do plugin', () => {
   const store = new Map([
     ['orca.demo.theme', '"light"'],

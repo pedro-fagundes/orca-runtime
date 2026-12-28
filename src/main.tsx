@@ -115,6 +115,7 @@ function App() {
   const outside = local && (!active?.local || active.home || !active.exists) && page !== 'workspace'
   const problem = error ?? contextIssue
   const noDocker = page === 'docker' && data && !data.docker.available
+  const workspaceKey = context?.workspaceId ?? active?.id
   const current = contextLabel(active)
   useEffect(() => bridge.start(), [])
   useEffect(() => {
@@ -124,7 +125,7 @@ function App() {
   useEffect(() => {
     open('')
     search('')
-  }, [context?.workspaceId, page])
+  }, [workspaceKey, page])
   useEffect(() => {
     if (picked && !selected) open('')
   }, [picked, selected])

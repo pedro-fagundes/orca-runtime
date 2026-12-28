@@ -35,6 +35,22 @@ test('Associação por raiz, revisão, caminho físico e Git comum', () => {
   assert.equal(visible(unknown, 'unlinked'), true)
   assert.equal(visible(unknown, 'workspace', w), false)
 })
+test('Um worktree de subprojeto em outra pasta herda só o escopo de projeto, com evidência provável', () => {
+  const parent = { ...w, kind: 'folder', git: undefined }
+  const linked = { ...git, common: '/r/backend/.git', root: '/outside/feature' }
+  const proof = associate(linked.root, linked, [parent])
+  assert.equal(proof.certainty, 'provável')
+  assert.ok(visible(proof, 'project', parent))
+  assert.equal(visible(proof, 'workspace', parent), false)
+  assert.ok(
+    visible(
+      associate(linked.root, linked, [parent, { ...parent, id: 'second', projectId: 'other' }]),
+      'unlinked',
+    ),
+  )
+  assert.ok(visible(associate(linked.root, linked, [{ ...parent, local: false }]), 'unlinked'))
+  assert.ok(visible(associate(linked.root, { ...linked, common: '/rx/backend/.git' }, [parent]), 'unlinked'))
+})
 test('Host remoto ou desconhecido exige comprovação, mesmo com nome ou caminho idêntico', () => {
   assert.equal(isLocal({ ...w, hostId: 'remote' }, []), false)
   const ambiguous = { ...w, hostId: null, kind: 'folder' }
@@ -152,6 +168,26 @@ test('Sem permissão não há coleta nem comandos livres', async () => {
     deactivate()
   }
   assert.ok(disposed >= 1)
+})
+test('Raiz de outro grupo no mesmo diretório não é absorvida pelo supervisor', () => {
+  const table = parsePs(
+    ['501 101 1 101', '501 102 101 102', '501 103 102 102']
+      .map((s) => s + ' ?? Mon Jan  2 12:00:00 2023 0 100 node')
+      .join('\n'),
+    501,
+  )
+  for (const p of table.values()) p.cwd = '/project'
+  assert.deepEqual(
+    groupProcesses([...table.values()], table).map((g) => g.map((p) => p.pid)),
+    [[101], [102, 103]],
+  )
+})
+test('Docker indisponível é parcial, sem alterar o engine nem o contexto', async () => {
+  const { readDocker } = await import('../worker/docker.js')
+  const warnings = []
+  const data = await readDocker(warnings, AbortSignal.abort())
+  assert.equal(data.available, false)
+  assert.equal(warnings.length, 1)
 })
 test('Uma atualização tardia refaz a leitura iniciada antes da partida sem criar coletores paralelos', async () => {
   let n = 0,
