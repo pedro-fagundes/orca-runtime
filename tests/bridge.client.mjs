@@ -114,3 +114,45 @@ test('Só migra as quatro preferências conhecidas do plugin', () => {
     ],
   )
 })
+
+test('A recusa de contexto apaga dados e bloqueia inclusive respostas antigas até o acesso voltar', async () => {
+  let allowed = true,
+    finish,
+    calls = 0
+  const bridge = createBridge({
+    host: {
+      call: async () => {
+        if (!allowed) throw { code: 'capability_denied' }
+        return { workspaceId: 'a', terminals: [] }
+      },
+    },
+    plugin: {
+      request: (_, input) => {
+        calls++
+        if (calls === 2)
+          return new Promise((resolve) => {
+            finish = () => resolve({ op: input.op, data: snapshot(2) })
+          })
+        return Promise.resolve({ op: input.op, data: snapshot(calls) })
+      },
+    },
+  })
+  await bridge.readContext()
+  await bridge.update()
+  assert.equal(bridge.store.getState().data.revision, 1)
+  const second = bridge.update(true)
+  allowed = false
+  await bridge.readContext()
+  assert.equal(bridge.store.getState().context, null)
+  assert.equal(bridge.store.getState().data, undefined)
+  assert.ok(bridge.store.getState().contextIssue.access)
+  finish()
+  await second
+  await bridge.update(true)
+  assert.equal(bridge.store.getState().data, undefined)
+  assert.equal(calls, 2)
+  allowed = true
+  await bridge.readContext()
+  assert.equal(bridge.store.getState().data.revision, 3)
+  assert.equal(bridge.store.getState().contextIssue, undefined)
+})
