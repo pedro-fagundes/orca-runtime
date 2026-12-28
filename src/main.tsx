@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useStore } from 'zustand'
+import * as Popover from '@radix-ui/react-popover'
 import {
   Activity,
   AlertTriangle,
@@ -93,6 +94,37 @@ function Line({ row, select }: { row: Entry; select: () => void }) {
     </button>
   )
 }
+function VersionInfo({ worker }: { worker?: string }) {
+  const dev = version.includes('-dev.')
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        className="version-info"
+        aria-label={'Sobre o Doca v' + version}
+        title="Ver versões do painel e do worker"
+      >
+        <span>{dev ? 'Dev ' + version : 'v' + version}</span>
+        <ChevronDown />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content className="versions" sideOffset={6} collisionPadding={8} aria-label="Sobre o Doca">
+          <div>
+            <b>{dev ? 'Doca em desenvolvimento' : 'Doca estável'}</b>
+            <Popover.Close className="icon" aria-label="Fechar versões">
+              <X />
+            </Popover.Close>
+          </div>
+          <dl>
+            <dt>Painel</dt>
+            <dd>v{version}</dd>
+            <dt>Worker</dt>
+            <dd>{worker ? 'v' + worker : 'Sem resposta'}</dd>
+          </dl>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
 function App() {
   const { data, context, scope, loading, error, auto, contextIssue } = useStore(bridge.store)
   const [now, clock] = useState(Date.now)
@@ -129,7 +161,7 @@ function App() {
   useEffect(() => {
     // Discard pending plans and protected fields before acting in another context.
     showManage(undefined)
-  }, [workspaceKey, error?.access, contextIssue?.access])
+  }, [workspaceKey, !!data, error?.access, contextIssue?.access])
   useEffect(() => {
     open('')
     search('')
@@ -139,7 +171,15 @@ function App() {
   }, [picked, selected])
   useEffect(() => {
     function handle(e: KeyboardEvent) {
-      if (manage !== undefined || picked || e.ctrlKey || e.metaKey || e.altKey) return
+      if (
+        document.querySelector('.versions') ||
+        manage !== undefined ||
+        picked ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return
       if (e.key === '/' && document.activeElement !== searchRef.current) {
         e.preventDefault()
         searchRef.current?.focus()
@@ -156,7 +196,7 @@ function App() {
           <Activity />
         </span>
         <h1>Doca</h1>
-        <small>v{version}</small>
+        <VersionInfo worker={error ? error.mismatch : data?.version} />
         <span className="spacer" />
         {data && !error && (
           <button

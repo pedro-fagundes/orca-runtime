@@ -156,3 +156,28 @@ test('A recusa de contexto apaga dados e bloqueia inclusive respostas antigas at
   assert.equal(bridge.store.getState().data.revision, 3)
   assert.equal(bridge.store.getState().contextIssue, undefined)
 })
+
+test('Troca de versão limpa controles e dados até nova coleta compatível', async () => {
+  let received = version
+  const bridge = createBridge({
+    plugin: {
+      request: async (_, input) => ({ op: input.op, data: { ...snapshot(3), version: received } }),
+    },
+  })
+  await bridge.update()
+  assert.ok(bridge.store.getState().data)
+  received = '0.0.1-dev.2'
+  await bridge.update()
+  const mismatch = bridge.store.getState()
+  assert.equal(mismatch.error.mismatch, received)
+  assert.ok(mismatch.error.detail.includes(version) && mismatch.error.detail.includes(received))
+  assert.equal(mismatch.data, undefined)
+  received = version
+  await bridge.update()
+  assert.ok(bridge.store.getState().data)
+  assert.equal(bridge.store.getState().error, undefined)
+  received = 'texto arbitrário'
+  await bridge.update()
+  assert.equal(bridge.store.getState().data, undefined)
+  assert.ok(!JSON.stringify(bridge.store.getState().error).includes(received))
+})

@@ -50,7 +50,7 @@ assert.match(read('worker/cli.js'), /^#!\/usr\/bin\/env node/)
 assert.match(read('worker/supervisor.js'), /createServer/)
 assert.match(read('worker/guard.js'), /disconnect/)
 assert.doesNotMatch(html, /node:child_process|node:fs|node:net|node:crypto/)
-assert.ok(html.includes(version))
+assert.ok(html.includes(JSON.stringify(version)), 'Versão do painel diferente da versão do worker')
 const scripts = [...html.matchAll(/<script type="module">([\s\S]+?)<\/script>/g)]
 assert.equal(scripts.length, 1)
 const script = scripts[0][1]
