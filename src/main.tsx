@@ -13,6 +13,7 @@ import {
   CircleDot,
   CloudOff,
   CodeXml,
+  CornerUpLeft,
   FolderGit2,
   GitFork,
   HardDrive,
@@ -186,9 +187,24 @@ function App() {
           </select>
           <ChevronDown />
         </label>
-        <span className="context-name" title={active?.path}>
-          {scope === 'host' ? 'Host local' : scope === 'unlinked' ? 'Sem projeto' : current}
-        </span>
+        {!local && active ? (
+          <button
+            type="button"
+            className="back-workspace"
+            aria-label="Voltar a este workspace"
+            title={'Voltar ao workspace · ' + current}
+            onClick={() => changeScope('workspace')}
+          >
+            <CornerUpLeft aria-hidden="true" />
+            <span className="context-name" title={active.path}>
+              {current}
+            </span>
+          </button>
+        ) : (
+          <span className="context-name" title={active?.path}>
+            {scope === 'host' ? 'Host local' : scope === 'unlinked' ? 'Sem projeto' : current}
+          </span>
+        )}
       </div>
       <nav aria-label="Recursos">
         {tabs.map(({ id, label, icon: Icon }) => (
