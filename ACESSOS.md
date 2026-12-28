@@ -48,6 +48,8 @@ Confira a versão, o executável Node e o caminho do script. Se a prévia estive
 
 ## Depois de falha ou repouso
 
+O macOS mantém os bloqueios de instância e de histórico enquanto os descritores estão abertos. A saída do processo os libera mesmo quando a gravação foi interrompida. Os arquivos vazios em `locks/` podem permanecer. Não os apague para forçar a partida de outra instância. Consulte [open(2) da Apple](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/open.2.html) para o comportamento de `O_EXLOCK`.
+
 O líder de cada grupo gerenciado verifica o prazo efetivo e a conexão com o supervisor. Se a conexão for perdida, solicita o encerramento do próprio grupo. Um processo que se separa deliberadamente do grupo não herda essa garantia. Na recuperação, o supervisor trata execuções anteriores como interrompidas ou vencidas. Um PID salvo não transfere controle. Nenhum servidor reinicia por renovação ou no login.
 
 Confira **Histórico**, a lista de portas e os containers. Se houver um recurso Compose identificado, use **Revisar recurso**. O Doca compara origem, consumidores, grupo, contexto Docker, identificação completa, marca de criação, início e rede. Se o recurso for compartilhado ou tiver sido reiniciado externamente, preserve-o e investigue. Uma falha durante a criação pode preceder o primeiro registro completo. Nesse caso não há remoção automática por nome. Nunca se usa uma limpeza global do engine ou dos volumes.

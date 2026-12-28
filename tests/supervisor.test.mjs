@@ -198,3 +198,56 @@ test(
     }
   },
 )
+
+test(
+  'Bloqueios do histórico e do supervisor sobrevivem à concorrência e são liberados após queda',
+  darwin,
+  async (t) => {
+    const { home, root, env } = await testRoot(t)
+    const dir = join(home, 'Library', 'Application Support', 'Doca')
+    const module = asModule('storage')
+    const script = (body) =>
+      'import {privateLock,atomic,revision,statePath} from ' +
+      module +
+      ";import assert from 'node:assert/strict';" +
+      body
+    const check = (body) =>
+      execFileSync(process.execPath, ['--input-type=module', '-e', script(body)], {
+        env,
+        cwd: root,
+        timeout: 7000,
+      })
+    const victim = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        script(
+          "const a=await privateLock('supervisor'),b=await privateLock('ledger');process.send('locked');setInterval(()=>assert.ok(a.fd>=0 && b.fd>=0),500)",
+        ),
+      ],
+      { env, cwd: root, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
+    )
+    const exit = once(victim, 'exit')
+    try {
+      const event = await Promise.race([once(victim, 'message'), exit])
+      assert.equal(event[0], 'locked')
+      check(
+        "await assert.rejects(privateLock('supervisor'),{code:'conflict'}); await assert.rejects(atomic(statePath('runs.json'),'{}','absent'),{code:'conflict'})",
+      )
+      await assert.rejects(access(join(dir, 'runs.json')), { code: 'ENOENT' })
+    } finally {
+      if (!victim.signalCode && victim.exitCode === null) victim.kill('SIGKILL')
+      await exit
+    }
+    check(
+      "const a=await privateLock('supervisor');await atomic(statePath('runs.json'),'{}','absent');await a.close()",
+    )
+    assert.equal(await readFile(join(dir, 'runs.json'), 'utf8'), '{}')
+    const protectedPath = join(dir, 'locks', 'ledger.lock')
+    await writeFile(protectedPath, 'unrelated')
+    check("await assert.rejects(atomic(statePath('runs.json'),'new',revision('{}')),{code:'unsafe_path'})")
+    assert.equal(await readFile(protectedPath, 'utf8'), 'unrelated')
+    assert.equal(await readFile(join(dir, 'runs.json'), 'utf8'), '{}')
+  },
+)

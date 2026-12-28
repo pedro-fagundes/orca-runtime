@@ -85,16 +85,51 @@ export async function checkVersion(path, expected) {
         fail('conflict', 'Arquivo alterado por outra operação.', 'Reabra a prévia e compare as revisões.');
     return before;
 }
+// Darwin <sys/fcntl.h>. Node accepts numeric open flags but does not export O_EXLOCK.
+// Keep the empty inode stable. Closing the descriptor (including after a crash) releases the lock.
+const darwinExclusive = 0x00000020;
+export async function privateLock(name) {
+    if (process.platform !== 'darwin')
+        throw new DocaError('unsupported', 'O supervisor requer macOS.');
+    await secureDir();
+    const path = join(await secureDir(statePath('locks')), name + '.lock');
+    const flags = constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK | darwinExclusive;
+    let fd;
+    try {
+        fd = await open(path, flags, 0o600);
+        const info = await fd.stat(), current = await lstat(path);
+        if (!info.isFile() ||
+            info.uid !== user.uid ||
+            info.nlink !== 1 ||
+            info.size !== 0 ||
+            info.mode & 0o077 ||
+            current.ino !== info.ino ||
+            current.dev !== info.dev)
+            throw new DocaError('unsafe_path', 'Bloqueio privado inválido. O arquivo foi preservado.');
+        return fd;
+    }
+    catch (e) {
+        await fd?.close();
+        if (e instanceof DocaError)
+            throw e;
+        if (e.code === 'EAGAIN')
+            throw new DocaError('conflict', 'Outra instância está usando o registro local.', 'Confira o estado do supervisor e tente novamente.');
+        throw new DocaError('unsafe_path', 'Não foi possível proteger o registro local.', 'Confira as permissões da pasta do Doca.');
+    }
+}
 export async function atomic(path, body, expected) {
     const dir = dirname(path);
     if ((await realpath(dir)) !== dir)
         fail('unsafe_path', 'Diretório redirecionado.');
     const lock = join(dir, '.' + basename(path) + '.doca.lock');
+    const ledger = process.platform === 'darwin' && path === statePath('runs.json');
     let guard;
     try {
-        guard = await open(lock, 'wx', 0o600);
+        guard = ledger ? await privateLock('ledger') : await open(lock, 'wx', 0o600);
     }
-    catch {
+    catch (e) {
+        if (e instanceof DocaError)
+            throw e;
         throw new DocaError('conflict', 'Outra operação está alterando este arquivo.', 'Aguarde a gravação e reabra a prévia.');
     }
     const temp = join(dir, '.' + randomUUID() + '.tmp');
@@ -122,7 +157,8 @@ export async function atomic(path, body, expected) {
     finally {
         await guard.close();
         await unlink(temp).catch(() => { });
-        await unlink(lock);
+        if (!ledger)
+            await unlink(lock);
     }
 }
 export async function readJSON(path) {
