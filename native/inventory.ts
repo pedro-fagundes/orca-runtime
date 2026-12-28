@@ -249,6 +249,14 @@ export async function collect(
 export class Inventory {
   private cache?: Snapshot
   private pending?: Promise<Snapshot>
+  private started = 0
+  private cacheStarted = 0
+  private generation = 0
+  private cacheGeneration = -1
+  private collectingGeneration = -1
+  invalidate() {
+    this.generation++
+  }
   private controller?: AbortController
   readonly epoch = randomUUID()
   constructor(
@@ -257,14 +265,36 @@ export class Inventory {
   ) {}
   async get(refresh: boolean, signal: AbortSignal) {
     signal.throwIfAborted()
-    const age = this.cache ? Date.now() - this.cache.at : Infinity
-    if (!this.pending && this.cache && age >= 0 && age < (refresh ? 500 : 4500)) return this.cache
+    const requested = Date.now()
+    // A long scan can finish after an application has started. A late manual refresh
+    // queues one fresh pass. Concurrent callers still share the same collection.
+    if (
+      this.pending &&
+      (this.collectingGeneration !== this.generation ||
+        (refresh && (requested - this.started >= 500 || requested < this.started)))
+    ) {
+      await this.pending
+      signal.throwIfAborted()
+    }
+    const age = this.cache ? Date.now() - (refresh ? this.cacheStarted : this.cache.at) : Infinity
+    if (
+      !this.pending &&
+      this.cache &&
+      this.cacheGeneration === this.generation &&
+      age >= 0 &&
+      age < (refresh ? 500 : 4500)
+    )
+      return this.cache
     if (!this.pending) {
+      this.started = Date.now()
+      this.collectingGeneration = this.generation
       const control = (this.controller = new AbortController())
       const timeout = setTimeout(() => control.abort(), 13500)
       this.pending = this.read(control.signal)
         .then((data) => {
           control.signal.throwIfAborted()
+          this.cacheGeneration = this.collectingGeneration
+          this.cacheStarted = this.started
           this.cache = { ...data, epoch: this.epoch, revision: (this.cache?.revision ?? 0) + 1 }
           this.publish(this.cache.revision)
           return this.cache

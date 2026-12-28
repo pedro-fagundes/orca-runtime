@@ -173,3 +173,33 @@ test('Docker indisponível é parcial, sem alterar o engine nem o contexto', asy
   assert.equal(data.available, false)
   assert.equal(warnings.length, 1)
 })
+test('Uma atualização tardia refaz a leitura iniciada antes da partida sem criar coletores paralelos', async () => {
+  let n = 0,
+    active = 0,
+    peak = 0,
+    end
+  const service = new Inventory(
+    async () => {
+      n++
+      active++
+      peak = Math.max(peak, active)
+      if (n === 1) await new Promise((resolve) => (end = resolve))
+      active--
+      return { version, at: Date.now() }
+    },
+    () => {},
+  )
+  const first = service.get(true, signal())
+  await new Promise((resolve) => setTimeout(resolve, 520))
+  const next = service.get(true, signal()),
+    another = service.get(true, signal())
+  end()
+  assert.equal((await first).revision, 1)
+  assert.equal((await next).revision, 2)
+  assert.equal((await another).revision, 2)
+  assert.equal(n, 2)
+  assert.equal(peak, 1)
+  service.invalidate()
+  assert.equal((await service.get(false, signal())).revision, 3)
+  service.stop()
+})

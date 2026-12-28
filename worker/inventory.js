@@ -220,6 +220,14 @@ export class Inventory {
     publish;
     cache;
     pending;
+    started = 0;
+    cacheStarted = 0;
+    generation = 0;
+    cacheGeneration = -1;
+    collectingGeneration = -1;
+    invalidate() {
+        this.generation++;
+    }
     controller;
     epoch = randomUUID();
     constructor(read, publish) {
@@ -228,15 +236,32 @@ export class Inventory {
     }
     async get(refresh, signal) {
         signal.throwIfAborted();
-        const age = this.cache ? Date.now() - this.cache.at : Infinity;
-        if (!this.pending && this.cache && age >= 0 && age < (refresh ? 500 : 4500))
+        const requested = Date.now();
+        // A long scan can finish after an application has started. A late manual refresh
+        // queues one fresh pass. Concurrent callers still share the same collection.
+        if (this.pending &&
+            (this.collectingGeneration !== this.generation ||
+                (refresh && (requested - this.started >= 500 || requested < this.started)))) {
+            await this.pending;
+            signal.throwIfAborted();
+        }
+        const age = this.cache ? Date.now() - (refresh ? this.cacheStarted : this.cache.at) : Infinity;
+        if (!this.pending &&
+            this.cache &&
+            this.cacheGeneration === this.generation &&
+            age >= 0 &&
+            age < (refresh ? 500 : 4500))
             return this.cache;
         if (!this.pending) {
+            this.started = Date.now();
+            this.collectingGeneration = this.generation;
             const control = (this.controller = new AbortController());
             const timeout = setTimeout(() => control.abort(), 13500);
             this.pending = this.read(control.signal)
                 .then((data) => {
                 control.signal.throwIfAborted();
+                this.cacheGeneration = this.collectingGeneration;
+                this.cacheStarted = this.started;
                 this.cache = { ...data, epoch: this.epoch, revision: (this.cache?.revision ?? 0) + 1 };
                 this.publish(this.cache.revision);
                 return this.cache;
