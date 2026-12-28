@@ -1,5 +1,5 @@
 import { join, dirname } from 'node:path'
-import { mkdir, readdir, realpath, stat } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, stat } from 'node:fs/promises'
 import {
   atomic,
   encode,
@@ -139,6 +139,17 @@ export async function trusted(root: string) {
       'Compare a configuração e aplique a revisão escolhida.',
     )
   return value
+}
+export async function projectFileAvailable(root: string) {
+  const dir = join(root, '.orca')
+  if ((await physical(dir)) !== dir) return false
+  const file = join(dir, 'runtime.json')
+  try {
+    const info = await lstat(file)
+    return info.isFile() && info.size <= 256 * 1024
+  } catch {
+    return false
+  }
 }
 export async function projectConfig(root: string) {
   const dir = join(root, '.orca')

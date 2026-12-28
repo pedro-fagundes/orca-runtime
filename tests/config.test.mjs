@@ -118,10 +118,16 @@ test('Agente • descoberta, revisão externa, conflito concorrente, reversão e
   assert.equal(plan.revision, 'absent')
   const dest = join(root, '.orca', 'runtime.json')
   const first = call('export', ['--project-file', '--expected', plan.revision, '--confirm', plan.confirm])
-  assert.equal(call('import', ['--preview']).changes.length, 0)
+  const read = call('import', ['--preview'])
+  assert.equal(read.changes.length, 0)
   const next = call('export')
   const other = JSON.stringify(emptyConfig())
   await writeFile(dest, other)
+  assert.equal(
+    call('import', ['--expected', read.revision, '--confirm', read.confirm], undefined, true).code,
+    'conflict',
+  )
+  assert.equal(call('config').revision, commit.revision)
   assert.equal(
     call(
       'export',

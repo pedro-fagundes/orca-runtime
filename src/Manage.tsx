@@ -91,14 +91,18 @@ function Configuration({ m }: { m: Manager }) {
       {current?.detection && (
         <details>
           <summary>
-            Declarações · {current.detection.apps.length} aplicações · {current.detection.stacks.length}{' '}
-            stacks
+            Declarações · {current.detection.apps.length}{' '}
+            {current.detection.apps.length === 1 ? 'aplicação' : 'aplicações'} ·{' '}
+            {current.detection.stacks.length} {current.detection.stacks.length === 1 ? 'stack' : 'stacks'}
           </summary>
           {current.detection.apps.map((a, i) => (
             <p key={i}>
               {a.dir} · {a.manager ?? a.runtime} {a.version} ·{' '}
               {a.scripts.join(', ') || 'sem script reconhecido'} · {a.review ?? a.selected}
             </p>
+          ))}
+          {current.detection.pending.map((reason, i) => (
+            <p key={'pending' + i}>{reason}</p>
           ))}
           {current.detection.stacks.map((s) => (
             <p key={s.file}>
@@ -116,9 +120,11 @@ function Configuration({ m }: { m: Manager }) {
         </button>
       )}
       <div className="inline">
-        <button className="secondary" onClick={() => inspect('import')}>
-          Importar .orca
-        </button>
+        {m.canImport && (
+          <button className="secondary" onClick={() => inspect('import')}>
+            Importar .orca
+          </button>
+        )}
         {draft.recipes.length > 0 && (
           <button className="action" onClick={() => inspect('diff')}>
             Comparar
@@ -128,10 +134,33 @@ function Configuration({ m }: { m: Manager }) {
       {review && (
         <div className="card">
           <h3>Revisão privada</h3>
-          {review.changes.map((c) => (
-            <p key={c.kind + c.id}>
-              {c.op} · {c.kind} · {c.id}
+          {review.source === 'import' && (
+            <p>
+              Origem · .orca/runtime.json. A confirmação relê o arquivo e salva somente o cadastro privado.
             </p>
+          )}
+          {!review.changes.length && (
+            <p>Mesmos valores da configuração local. A aprovação verifica a revisão do checkout.</p>
+          )}
+          {review.changes.map((c) => (
+            <details key={c.kind + c.id}>
+              <summary>
+                {{ add: 'Adicionar', remove: 'Remover', change: 'Alterar' }[c.op]} ·{' '}
+                {{ recipes: 'receita', resources: 'recurso', databases: 'banco' }[c.kind]} · {c.id}
+              </summary>
+              {c.before !== undefined && (
+                <>
+                  <p>Antes</p>
+                  <pre>{JSON.stringify(c.before, null, 2)}</pre>
+                </>
+              )}
+              {c.after !== undefined && (
+                <>
+                  <p>Depois</p>
+                  <pre>{JSON.stringify(c.after, null, 2)}</pre>
+                </>
+              )}
+            </details>
           ))}
           <p>
             Confira os scripts no checkout. A confirmação autoriza estas receitas pelo painel e por agentes
@@ -375,7 +404,12 @@ export function Manage(props: Args) {
                     ] as const
                   ).map(([id, title]) => (
                     <button
-                      disabled={!project}
+                      disabled={!project || (id === 'tree' && !project.gitRoot)}
+                      title={
+                        id === 'tree' && project && !project.gitRoot
+                          ? 'Selecione a raiz de um checkout Git.'
+                          : title
+                      }
                       key={id}
                       aria-pressed={tab === id}
                       onClick={() => changeTab(id)}
@@ -462,6 +496,9 @@ export function Manage(props: Args) {
                 )}
                 {tab === 'config' && <Configuration m={m} />}
                 {project && tab === 'access' && <Access key={key} m={m} data={data} />}
+                {tab === 'tree' && !busy && !error && !branches.length && (
+                  <p>Este checkout não tem uma branch local disponível.</p>
+                )}
                 {tab === 'tree' && branches.length > 0 && (
                   <>
                     <label>

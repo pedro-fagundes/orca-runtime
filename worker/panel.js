@@ -8,7 +8,7 @@ import { view } from "./client.js";
 import { operate } from "./operations.js";
 import { fields } from "./schema.js";
 import { live } from "./control.js";
-import { record, records, register } from "./config.js";
+import { record, records, register, projectFileAvailable } from "./config.js";
 import { discover } from "./discovery.js";
 const linkPath = () => statePath('links.json');
 export async function interactive(source, signal) {
@@ -88,6 +88,7 @@ async function catalog(data, signal) {
             root: w.path,
             name: w.project || w.name,
             branch: w.git?.branch ?? w.branch ?? undefined,
+            gitRoot: w.git?.root === w.path,
             key,
             workspaceId: w.id,
             projectId: w.projectId ?? undefined,
@@ -107,6 +108,7 @@ async function catalog(data, signal) {
             name: w?.name ?? basename(rec.root),
             branch: git?.branch ?? (signal ? undefined : w?.branch),
             mode: rec.mode,
+            gitRoot: git?.root === rec.root,
             count: rec.config.recipes.length,
             workspaceId: w?.workspaceId ?? match.workspaceId,
             projectId: w?.projectId ?? match.projectId,
@@ -149,14 +151,16 @@ export async function panelOperation(inventory, raw, signal) {
                 fail('not_permitted', 'Use a CLI local para escrever ou reverter arquivos.');
             if (req.action === 'config') {
                 const rec = await record(project.root);
+                const canImport = await projectFileAvailable(project.root);
                 if (!rec.value) {
                     const result = (await operate(project.root, 'panel', 'detect'));
                     return {
+                        canImport,
                         revision: rec.revision,
                         value: { mode: 'new', config: result.proposal, detection: result },
                     };
                 }
-                return rec;
+                return { ...rec, canImport };
             }
             signal.throwIfAborted();
             return operate(project.root, 'panel', req.action, opts, req.input);

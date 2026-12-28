@@ -1,5 +1,5 @@
 import { join, dirname } from 'node:path';
-import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
+import { lstat, mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { atomic, encode, hash, hostId, keyFor, secureDir, revision, statePath, textFile, requireRoot, exists, save, DocaError, fail, } from "./storage.js";
 import { checkout, inside, parallel, physical } from "./tools.js";
 import { stackSummary } from "./discovery.js";
@@ -113,6 +113,19 @@ export async function trusted(root) {
     if (!value || value.mode !== 'reviewed' || value.fingerprint !== (await fingerprint(root, value.config)))
         throw new DocaError('review_required', 'Confirme a receita e a revisão deste checkout.', 'Compare a configuração e aplique a revisão escolhida.');
     return value;
+}
+export async function projectFileAvailable(root) {
+    const dir = join(root, '.orca');
+    if ((await physical(dir)) !== dir)
+        return false;
+    const file = join(dir, 'runtime.json');
+    try {
+        const info = await lstat(file);
+        return info.isFile() && info.size <= 256 * 1024;
+    }
+    catch {
+        return false;
+    }
 }
 export async function projectConfig(root) {
     const dir = join(root, '.orca');

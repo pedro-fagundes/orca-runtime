@@ -9,7 +9,7 @@ import { view } from './client.ts'
 import { type Action, operate, type Options } from './operations.ts'
 import { fields, type Config } from './schema.ts'
 import { live } from './control.ts'
-import { record, records, register } from './config.ts'
+import { record, records, register, projectFileAvailable } from './config.ts'
 import { discover } from './discovery.ts'
 
 type Link = { identity: Identity; workspaceId: string }
@@ -18,6 +18,7 @@ export type Project = {
   name: string
   root: string
   branch?: string
+  gitRoot?: boolean
   mode: string
   count: number
   workspaceId?: string
@@ -111,6 +112,7 @@ async function catalog(data: Snapshot, signal?: AbortSignal) {
       root: w.path,
       name: w.project || w.name,
       branch: w.git?.branch ?? w.branch ?? undefined,
+      gitRoot: w.git?.root === w.path,
       key,
       workspaceId: w.id,
       projectId: w.projectId ?? undefined,
@@ -131,6 +133,7 @@ async function catalog(data: Snapshot, signal?: AbortSignal) {
       name: w?.name ?? basename(rec.root),
       branch: git?.branch ?? (signal ? undefined : w?.branch),
       mode: rec.mode,
+      gitRoot: git?.root === rec.root,
       count: rec.config.recipes.length,
       workspaceId: w?.workspaceId ?? match.workspaceId,
       projectId: w?.projectId ?? match.projectId,
@@ -173,14 +176,16 @@ export async function panelOperation(inventory: Inventory, raw: unknown, signal:
         fail('not_permitted', 'Use a CLI local para escrever ou reverter arquivos.')
       if (req.action === 'config') {
         const rec = await record(project.root)
+        const canImport = await projectFileAvailable(project.root)
         if (!rec.value) {
           const result = (await operate(project.root, 'panel', 'detect')) as { proposal: Config }
           return {
+            canImport,
             revision: rec.revision,
             value: { mode: 'new', config: result.proposal, detection: result },
           }
         }
-        return rec
+        return { ...rec, canImport }
       }
       signal.throwIfAborted()
       return operate(project.root, 'panel', req.action, opts, req.input)

@@ -11,7 +11,14 @@ import { bridge } from './bridge.ts'
 type Review = {
   confirm: string
   revision: string
-  changes: { kind: string; id: string; op: string }[]
+  source: 'diff' | 'import'
+  changes: {
+    kind: 'recipes' | 'resources' | 'databases'
+    id: string
+    op: 'add' | 'remove' | 'change'
+    before?: unknown
+    after?: unknown
+  }[]
   value: RecordEntry
 }
 export type Tab = 'start' | 'runs' | 'config' | 'tree' | 'access'
@@ -31,6 +38,7 @@ export function useManager({ data, active, focusId }: Args) {
   const [filter, setFilter] = useState('')
   const [current, setCurrent] = useState<RecordEntry>()
   const [draft, setDraft] = useState<Config>()
+  const [canImport, setCanImport] = useState(false)
   const [recipe, choose] = useState('')
   const [port, setPort] = useState('')
   const [runId, setRun] = useState(focusId)
@@ -78,9 +86,11 @@ export function useManager({ data, active, focusId }: Args) {
   async function reload(k: string, signal: AbortSignal) {
     setCurrent(undefined)
     setDraft(undefined)
+    setCanImport(false)
     setBranches([])
     if (!k) return
-    const rec = await invoke<{ value: RecordEntry }>({ key: k, action: 'config' }, signal)
+    const rec = await invoke<{ value: RecordEntry; canImport: boolean }>({ key: k, action: 'config' }, signal)
+    setCanImport(rec.canImport)
     setCurrent(rec.value)
     setDraft(rec.value.config)
     choose(rec.value.config.recipes[0]?.id ?? '')
@@ -135,13 +145,14 @@ export function useManager({ data, active, focusId }: Args) {
         ...detection
       } = await invoke<Detection>({ key, action: 'detect' }, signal)
       setCurrent((v) => (v ? { ...v, detection } : v))
+      setCanImport(detection.orcaFiles.includes('.orca/runtime.json'))
       setNotice('Declarações relidas. Nenhum script executado.')
     })
   }
   function inspect(action: 'diff' | 'import') {
     void task(async (signal) => {
       const p = await invoke<Review>({ action, key, ...(action === 'diff' ? { input: draft } : {}) }, signal)
-      setReview(p)
+      setReview({ ...p, source: action })
       setDraft(p.value.config)
       choose(p.value.config.recipes[0]?.id ?? '')
     })
@@ -152,8 +163,8 @@ export function useManager({ data, active, focusId }: Args) {
       const done = await invoke<{ changed: boolean }>(
         {
           key,
-          action: 'apply',
-          input: review.value.config,
+          action: review.source === 'import' ? 'import' : 'apply',
+          ...(review.source === 'diff' ? { input: review.value.config } : {}),
           options: { expected: review.revision, confirm: review.confirm },
         },
         signal,
@@ -274,6 +285,7 @@ export function useManager({ data, active, focusId }: Args) {
     },
     current,
     draft,
+    canImport,
     recipe,
     choose,
     port,
