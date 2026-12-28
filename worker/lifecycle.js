@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 import { StringDecoder } from 'node:string_decoder';
 import { environment, program } from "./tools.js";
-import { ps, sameIdentity } from "./processes.js";
+import { managedGroup, sameIdentity } from "./processes.js";
 import { httpReady, listeners, owners } from "./network.js";
 import { DocaError } from "./storage.js";
 export function scrub(input, values = []) {
@@ -104,7 +104,7 @@ export async function launch(invocation, push, values = [], deadline) {
                     rejectStart();
             });
         });
-        const identity = (await ps()).get(child.pid);
+        const identity = (await managedGroup(child.pid)).get(child.pid);
         if (!identity || identity.group !== child.pid || identity.ppid !== process.pid)
             throw new DocaError('identity', 'Não foi possível verificar o grupo iniciado.');
         const { pid, ppid, group, started } = identity;
@@ -120,7 +120,7 @@ export async function launch(invocation, push, values = [], deadline) {
 }
 export async function stopManaged(m, port) {
     const { child, identity } = m;
-    const old = (await ps()).get(identity.pid);
+    const old = (await managedGroup(identity.group)).get(identity.pid);
     if (old && child.connected) {
         if (child.pid !== identity.pid ||
             child.exitCode !== null ||
@@ -132,7 +132,7 @@ export async function stopManaged(m, port) {
         child.send({ op: 'stop' }, () => { });
     }
     for (let i = 0; i < 55; i++) {
-        const table = await ps();
+        const table = await managedGroup(identity.group);
         if (![...table.values()].some((p) => p.group === identity.group)) {
             if (port) {
                 const occupants = owners(await listeners(), port);
@@ -148,7 +148,7 @@ export async function stopManaged(m, port) {
 export async function readiness(m, run, step, table) {
     if (!m.alive || !m.child.connected || m.exit)
         return false;
-    const rows = table ?? (run.port ? await listeners() : await ps());
+    const rows = table ?? (run.port ? await listeners() : await managedGroup(m.identity.group));
     if (!sameIdentity(m.identity, rows.get(m.identity.pid)))
         return false;
     const members = [...rows.values()].filter((p) => p.group === m.identity.group && p.pid !== m.identity.pid);

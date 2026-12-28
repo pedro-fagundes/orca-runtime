@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla'
 import {
   assertSnapshot,
+  version,
   type Request,
   type Reply,
   type Snapshot,
@@ -39,7 +40,7 @@ export function currentWorkspace(data: Snapshot | undefined, context: Context) {
   }
   return match?.local ? match : undefined
 }
-export type Issue = { title: string; detail: string; access?: boolean }
+export type Issue = { title: string; detail: string; access?: boolean; mismatch?: string }
 export function issue(error: unknown): Issue {
   const code = (error as { code?: string })?.code
   switch (code) {
@@ -112,6 +113,27 @@ export function createBridge(frame: Frame | undefined) {
       if (id !== requestId || ctrl.signal.aborted) return
       if (result?.op !== op || (!old && !result?.data)) throw { code: 'incompatible' }
       if (result.data !== null) {
+        const received = result.data?.version
+        if (
+          received !== version &&
+          typeof received === 'string' &&
+          /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-dev\.\d{1,8})?$/.test(received)
+        ) {
+          set({
+            data: undefined,
+            error: {
+              title: 'Versões diferentes',
+              detail:
+                'Painel v' +
+                version +
+                ' e worker v' +
+                received +
+                '. Confira se há duas cópias do Doca em Plugins e reabra o painel.',
+              mismatch: received,
+            },
+          })
+          return
+        }
         assertSnapshot(result.data)
         if (old?.epoch === result.data.epoch && old.revision >= result.data.revision) return
         set({ data: result.data, error: undefined })
@@ -119,7 +141,10 @@ export function createBridge(frame: Frame | undefined) {
     } catch (e) {
       if (id === requestId && !ctrl.signal.aborted) {
         const error = issue(e)
-        set({ error, ...(error.access ? { data: undefined } : {}) })
+        set({
+          error,
+          ...(error.access || (e as { code?: string })?.code === 'incompatible' ? { data: undefined } : {}),
+        })
       }
     } finally {
       if (id === requestId) {

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { preview, apply } from '../worker/config.js'
 import { Engine } from '../worker/engine.js'
-import { ps } from '../worker/processes.js'
+import { managedGroup, ps } from '../worker/processes.js'
 import { DocaError } from '../worker/storage.js'
 
 const root = process.cwd()
@@ -54,6 +54,12 @@ try {
   const { run } = await (await prepare()).start()
   const original = engine.view().runs.map((r) => r.identity)
   assert.equal(original.length, 3)
+  for (const parent of original) {
+    const group = await managedGroup(parent.group)
+    assert.ok(group.size >= 2)
+    assert.ok([...group.values()].every((row) => row.group === parent.group))
+    assert.ok(original.filter((p) => group.has(p.pid)).length === 1)
+  }
   parents.push(...original)
   const stale = await prepare(run.id)
   const simultaneous = await prepare()

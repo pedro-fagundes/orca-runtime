@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import { StringDecoder } from 'node:string_decoder'
 import { environment, program } from './tools.ts'
-import { ps, sameIdentity } from './processes.ts'
+import { managedGroup, sameIdentity } from './processes.ts'
 import { httpReady, listeners, owners } from './network.ts'
 import { DocaError } from './storage.ts'
 import type { Identity } from './model.ts'
@@ -113,7 +113,7 @@ export async function launch(
         if (error) rejectStart()
       })
     })
-    const identity = (await ps()).get(child.pid!)
+    const identity = (await managedGroup(child.pid!)).get(child.pid!)
     if (!identity || identity.group !== child.pid || identity.ppid !== process.pid)
       throw new DocaError('identity', 'Não foi possível verificar o grupo iniciado.')
     const { pid, ppid, group, started } = identity
@@ -127,7 +127,7 @@ export async function launch(
 }
 export async function stopManaged(m: Managed, port?: number) {
   const { child, identity } = m
-  const old = (await ps()).get(identity.pid)
+  const old = (await managedGroup(identity.group)).get(identity.pid)
   if (old && child.connected) {
     if (
       child.pid !== identity.pid ||
@@ -145,7 +145,7 @@ export async function stopManaged(m: Managed, port?: number) {
     child.send({ op: 'stop' }, () => {})
   }
   for (let i = 0; i < 55; i++) {
-    const table = await ps()
+    const table = await managedGroup(identity.group)
     if (![...table.values()].some((p) => p.group === identity.group)) {
       if (port) {
         const occupants = owners(await listeners(), port)
@@ -168,7 +168,7 @@ export async function readiness(
   table?: Awaited<ReturnType<typeof listeners>>,
 ) {
   if (!m.alive || !m.child.connected || m.exit) return false
-  const rows = table ?? (run.port ? await listeners() : await ps())
+  const rows = table ?? (run.port ? await listeners() : await managedGroup(m.identity.group))
   if (!sameIdentity(m.identity, rows.get(m.identity.pid))) return false
   const members = [...rows.values()].filter((p) => p.group === m.identity.group && p.pid !== m.identity.pid)
   run.processes = members.map((p) => p.pid)

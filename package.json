@@ -1,6 +1,6 @@
 {
   "name": "orca-runtime",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -10,9 +10,12 @@
     "check:sdk": "orca plugin types . && tsc -p tsconfig.sdk.json",
     "build:worker": "tsc -p tsconfig.worker.json && node scripts/dependencies.mjs",
     "build": "npm run build:worker && tsc --noEmit && vite build && node scripts/standalone.mjs && node scripts/check-panel.mjs",
-    "test": "npm run build:worker && node --test tests/*.test.mjs tests/*.client.mjs",
+    "test": "npm run build:worker && node --test --test-concurrency=1 tests/*.test.mjs tests/*.client.mjs",
     "format": "prettier --write src/ native/ tests/ scripts/ vite.config.ts",
-    "check:panel": "node scripts/check-panel.mjs"
+    "check:panel": "node scripts/check-panel.mjs",
+    "version:set": "node scripts/release.mjs set",
+    "release:check": "node scripts/check-panel.mjs && node scripts/release.mjs check",
+    "release:tag": "node scripts/check-panel.mjs && node scripts/release.mjs tag"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.14",

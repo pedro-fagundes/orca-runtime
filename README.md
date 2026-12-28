@@ -8,6 +8,8 @@ Use Orca 1.4.315 ou posterior. Em **Settings → Plugins**, escolha **Add plugin
 
 Para atualizar uma instalação anterior, use **Review update** quando o Orca solicitar outra revisão de acesso. Confira a versão do cabeçalho e desative uma eventual pasta de desenvolvimento que esteja exibindo o painel antigo. Abra **Doca** na barra lateral direita. O HTML e os módulos ESM estão incluídos. Não é necessário iniciar o Vite nem instalar dependências para usar o painel. Cada Mac lê seus próprios recursos.
 
+Clique no número ao lado de **Doca** para comparar as versões do painel e do worker. A indicação **Dev** identifica uma compilação de desenvolvimento. Se aparecer **Versões diferentes**, confira a instalação ativa em Plugins, reabra o painel e atualize a coleta. O painel descarta os dados incompatíveis e só volta a oferecer ações após receber uma resposta compatível.
+
 ## O que é medido
 
 - **Aplicações** reúne Node e Python pelo parentesco e grupo dos processos. Mostra também tarefas sem porta e transportes SSH ou SSM identificáveis. Uma sessão de terminal ou agente não cria uma aplicação.
@@ -60,5 +62,7 @@ npm run check:sdk
 npm test
 npm run build
 ```
+
+O comando de teste executa um arquivo de cada vez. Os ensaios de processos e portas compartilham recursos do macOS.
 
 O build verifica o HTML autocontido, os módulos do worker, as versões e as capacidades. A inspeção da distribuição deve ocorrer sobre os arquivos rastreados, sem `node_modules`, `dist` ou diretórios de desenvolvimento. Consulte [AGENTS.md](AGENTS.md) para a rotina de teste. Detalhes de atualização e reversão em [CHANGELOG.md](CHANGELOG.md).

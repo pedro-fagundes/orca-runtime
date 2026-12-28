@@ -40,12 +40,30 @@ export function parsePs(raw, uid) {
         table.get(p.ppid)?.children.push(p.pid);
     return table;
 }
+const psFormat = 'uid=,pid=,ppid=,pgid=,tty=,lstart=,pcpu=,rss=,ucomm=';
 export async function ps(signal) {
-    const raw = await command('/bin/ps', ['-U', String(user.uid), '-o', 'uid=,pid=,ppid=,pgid=,tty=,lstart=,pcpu=,rss=,ucomm='], signal);
+    const raw = await command('/bin/ps', ['-U', String(user.uid), '-o', psFormat], signal);
     const table = parsePs(raw, user.uid);
     if (!table.size)
         throw new Error('macOS não retornou processos do usuário.');
     return table;
+}
+// Only for groups created by this supervisor. Inventory and port ownership need the full table.
+export async function managedGroup(group) {
+    if (!Number.isSafeInteger(group) || group <= 1)
+        throw new Error('Grupo de execução inválido.');
+    if (process.platform !== 'darwin')
+        return ps();
+    // macOS ps takes the union of -g and -p. Include the caller as a positive control even
+    // after the group exits, plus the original leader PID so a changed PGID fails identity checks.
+    const pids = process.pid === group ? String(group) : process.pid + ',' + group;
+    const raw = await command('/bin/ps', ['-g', String(group), '-p', pids, '-o', psFormat]);
+    const rows = parsePs(raw, user.uid);
+    if (!rows.has(process.pid))
+        throw new Error('Não foi possível conferir o grupo de execução.');
+    if (rows.get(process.pid)?.group !== group && process.pid !== group)
+        rows.delete(process.pid);
+    return rows;
 }
 export function attachFiles(table, raw) {
     let cur, fd = '';

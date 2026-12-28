@@ -10,6 +10,12 @@ O produto é um plugin do Orca. Preserve os IDs `runtime`, o autor e a licença.
 4. Inspecione uma cópia limpa do commit com `orca plugin validate .`, `orca plugin inspect .` e `orca plugin check .`. Teste o painel HTML no Orca. A aprovação do worker é uma decisão do usuário.
 5. Reveja o diff e os arquivos compilados. Não inclua dados de projetos, perfis, logs, chaves, caminhos pessoais ou capturas do ambiente. Confira a reprodução do pacote no commit da tag.
 
+## Versões e publicação
+
+- Cada distribuição recebe um número novo. Para uma correção, incremente o último componente. Nunca substitua uma tag ou uma release publicada. Use apenas uma instalação ativa em cada host.
+- Antes de distribuir um build de desenvolvimento, use `npm run version:set -- X.Y.Z-dev.N`. Escolha a próxima versão e um contador crescente a partir de 1. O painel mostra o sufixo e a indicação Dev. Para a versão estável use `npm run version:set -- X.Y.Z`. Ambos os comandos sincronizam manifesto, pacote, lockfile e modelo. Depois gere os artefatos com `npm run build` e valide o resultado.
+- Execute `npm run release:check` antes da integração. A verificação exige uma versão estável superior às tags locais e às de origin. Confira também as releases existentes no GitHub. Após testar e integrar o commit, use `npm run release:tag` no checkout limpo. O comando repete as verificações, compara HEAD com a main remota e cria somente a tag anotada local. Envie apenas essa tag, sem forçar, e confirme o commit remoto antes de publicar a release. Em caso de conflito interrompa a publicação e preserve o histórico.
+
 ## Integração
 
 O painel aceita somente operações semânticas validadas por `orca.panels.handle`. O coletor pertence ao host. A janela mantém sua seleção. A falta de permissão ou de uma fonte deve ser explícita. Nunca use uma sessão histórica, um título ou uma porta isolada como prova de propriedade.
