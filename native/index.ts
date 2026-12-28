@@ -1,6 +1,7 @@
 import { interactive, panelOperation } from './panel.ts'
 import { Inventory, type WorkspaceSource } from './inventory.ts'
 import { validRequest, type Reply } from './model.ts'
+import { Vault, type Secrets } from './vault.ts'
 type Disposable = { dispose(): void }
 export type Caller = {
   signal: AbortSignal
@@ -9,7 +10,9 @@ export type Caller = {
 export type WorkerHost = {
   api: { major: number; minor: number }
   grantedCapabilities: readonly string[]
+  secrets: Secrets
   host: {
+    call(method: 'secrets.protection'): Promise<{ status: 'os-keyring' | 'unavailable' }>
     call(
       method: 'workspace.list',
       input: { includeStatus: boolean },
@@ -75,7 +78,17 @@ export default function activate(orca: WorkerHost) {
       refusal('capability_denied', 'Revise o acesso do Doca.')
     return panelOperation(inventory, input, ctx.signal)
   })
+  const vault = new Vault({ secrets: orca.secrets, protection: () => orca.host.call('secrets.protection') })
+  const access = orca.panels.handle('doca.access', async (input, ctx) => {
+    if (
+      !['workspace:read', 'secrets:own'].every((c) => orca.grantedCapabilities.includes(c)) ||
+      !orca.secrets
+    )
+      refusal('capability_denied', 'Revise a permissão do cofre.')
+    return vault.dispatch(input, ctx.signal)
+  })
   shutdown = () => {
+    access.dispose()
     manage.dispose()
     request.dispose()
     inventory.stop()

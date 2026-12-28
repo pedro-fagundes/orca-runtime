@@ -121,7 +121,7 @@ export async function plan(req, current, check = noAccess) {
         const { dir } = await inspectRecipe(req.root, r);
         const runtime = await executable(r, dir, req.root);
         const database = config.databases.find((v) => v.id === r.database);
-        const profiles = await check(r, database?.access);
+        const profiles = await check(r, database?.access, req.root, rec.fingerprint);
         const resources = config.resources.filter((v) => r.compose.includes(v.id) || database?.compose === v.id);
         const reuse = r.id !== recipe
             ? current.find((x) => x.root === req.root &&

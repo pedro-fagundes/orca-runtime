@@ -215,7 +215,7 @@ async function acquireCompose(root, r, id) {
         await unlink(override).catch(() => { });
     }
 }
-async function acquireDatabase(root, db, id) {
+async function acquireDatabase(root, db, id, deadline) {
     const t = db.tunnel;
     const info = {
         id,
@@ -270,7 +270,7 @@ async function acquireDatabase(root, db, id) {
                 '127.0.0.1:' + t.localPort + ':' + t.target + ':' + t.targetPort,
                 t.user + '@' + t.host,
             ];
-            const guard = (lease.guard = await launch({ file: '/usr/bin/ssh', args, env: {}, cwd: root }, () => { }));
+            const guard = (lease.guard = await launch({ file: '/usr/bin/ssh', args, env: {}, cwd: root }, () => { }, [], deadline));
             info.identity = guard.identity;
             for (let i = 0; i < 30; i++) {
                 if (!guard.alive)
@@ -319,7 +319,7 @@ export class Resources {
         if (step.database) {
             const db = step.database;
             const id = key(run.root, ['database', db, step.profiles.filter((v) => v.scope === 'database')]);
-            await this.attach(run, id, () => acquireDatabase(run.root, db, id));
+            await this.attach(run, id, () => acquireDatabase(run.root, db, id, step.profiles.find((b) => b.scope === 'database')?.until));
         }
     }
     async release(run) {

@@ -1,6 +1,7 @@
 import { createServer, createConnection } from 'node:net'
 import { lstat, unlink, chmod, open } from 'node:fs/promises'
 import { Engine } from './engine.ts'
+import { AccessCache } from './access.ts'
 import { version } from './model.ts'
 import { DocaError, exists, publicError, secureDir, statePath } from './storage.ts'
 import { socketPath } from './client.ts'
@@ -20,7 +21,8 @@ async function main() {
     if (meta.uid === user.uid && meta.isFile() && Date.now() - meta.mtimeMs > 30000) await unlink(lock)
     return
   }
-  const engine = new Engine()
+  const cache = new AccessCache()
+  const engine = new Engine(cache, process.argv[2] === '--foreground')
   let pending = 0,
     lastUse = Date.now(),
     closing = false
@@ -37,7 +39,7 @@ async function main() {
     socket.on('data', (chunk) => {
       if (sent || closing) return
       raw += chunk
-      if (raw.length > 16000) {
+      if (raw.length > 24000) {
         socket.destroy()
         return
       }
@@ -53,7 +55,15 @@ async function main() {
               'Outro supervisor está ativo.',
               'Use a mesma versão do painel e da CLI. Encerre as execuções antes de atualizar.',
             )
-          const result = await engine.execute(input.control)
+          let result
+          if (input.control?.op === 'grant') {
+            await cache.provision(input.control.grant)
+            result = {}
+          } else if (input.control?.op === 'withdraw') {
+            cache.remove(input.control.version)
+            await engine.tick()
+            result = {}
+          } else result = await engine.execute(input.control)
           if (!['status', 'list', 'get'].includes(input.control.op)) lastUse = Date.now()
           send({ ok: true, result })
         } catch (e) {
@@ -102,7 +112,15 @@ async function main() {
     }
   }
   const timer = setInterval(() => {
-    if (!persistent && !pending && !engine.busy() && Date.now() - lastUse > 20000) void stop()
+    cache.sweep()
+    if (
+      !persistent &&
+      !pending &&
+      cache.versions().length === 0 &&
+      !engine.busy() &&
+      Date.now() - lastUse > 20000
+    )
+      void stop()
     else void engine.tick()
   }, 400)
   process.once('SIGINT', () => void stop())

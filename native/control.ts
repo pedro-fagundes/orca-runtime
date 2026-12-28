@@ -12,7 +12,13 @@ export type Status =
   | 'expired'
   | 'interrupted'
 export const live = (s: Status) => ['starting', 'ready', 'unhealthy', 'stopping'].includes(s)
-export type Binding = { profile: string; scope: 'aws' | 'database'; version: string; until?: number }
+export type Binding = {
+  profile: string
+  scope: 'aws' | 'database'
+  version: string
+  until?: number
+  deadline?: 'provider' | 'local' | 'permanent' | 'unknown'
+}
 export type Run = {
   id: string
   root: string
@@ -31,6 +37,7 @@ export type Run = {
   dependencies: string[]
   resourceIds: string[]
   profiles: Binding[]
+  deadline?: number
   database?: string
   port?: number
   url?: string
@@ -86,6 +93,8 @@ export type View = {
   runs: Run[]
   resources: Usage[]
   online: boolean
+  unlocked?: { version: string; until: number }[]
+  persistent?: boolean
   supervisor?: number
   version?: string
   lastCheck?: number
@@ -110,3 +119,17 @@ export type Result = { view?: View; run?: Run; plan?: Plan; logs?: LogLine[]; re
 export type Response =
   | { ok: true; result: Result }
   | { ok: false; error: { code: string; message: string; action: string } }
+
+export function impact(runs: Run[], version: string) {
+  const active = runs.filter((r) => live(r.status))
+  const direct = new Set(active.filter((r) => r.profiles.some((b) => b.version === version)).map((r) => r.id))
+  const affected = new Set(direct)
+  for (let i = 0; i < active.length; i++) {
+    const before = affected.size
+    for (const r of active) if (r.dependencies.some((id) => affected.has(id))) affected.add(r.id)
+    if (affected.size === before) break
+  }
+  return active
+    .filter((r) => affected.has(r.id))
+    .map((r) => ({ id: r.id, recipe: r.recipe, direct: direct.has(r.id) }))
+}

@@ -105,7 +105,12 @@ export function invocation(step: Step) {
   env.DOCA_ENVIRONMENT = r.environment
   return { file: step.runtime, args, env, cwd: step.dir }
 }
-export type AccessCheck = (r: Recipe, databaseProfile?: string) => Promise<Binding[]>
+export type AccessCheck = (
+  r: Recipe,
+  databaseProfile: string | undefined,
+  root: string,
+  fingerprint: string,
+) => Promise<Binding[]>
 export const noAccess: AccessCheck = async (r, db) => {
   if (r.aws || db)
     throw new DocaError('access_required', 'Um perfil protegido precisa ser validado antes de iniciar.')
@@ -133,7 +138,7 @@ export async function plan(req: Control, current: Run[], check: AccessCheck = no
     const { dir } = await inspectRecipe(req.root, r)
     const runtime = await executable(r, dir, req.root)
     const database = config.databases.find((v) => v.id === r.database)
-    const profiles = await check(r, database?.access)
+    const profiles = await check(r, database?.access, req.root, rec.fingerprint!)
     const resources = config.resources.filter((v) => r.compose.includes(v.id) || database?.compose === v.id)
     const reuse =
       r.id !== recipe

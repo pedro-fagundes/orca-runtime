@@ -14,6 +14,7 @@ async function send(control) {
     const path = socketPath();
     if (!(await exists(path)))
         throw offline();
+    await secureDir();
     const stat = await lstat(path);
     if (!stat.isSocket() || stat.uid !== user.uid || stat.mode & 0o077)
         throw new DocaError('unsafe_path', 'Socket local sem proteção de usuário.');
@@ -91,14 +92,27 @@ export const statusRequest = () => ({
     request: randomUUID(),
     root: home,
 });
-export async function control(request) {
+export const control = (request) => dispatch(request);
+export const grant = async (grant) => {
+    await dispatch({ op: 'grant', grant });
+};
+export const withdraw = async (version) => {
+    try {
+        await send({ op: 'withdraw', version });
+    }
+    catch (e) {
+        if (!(e instanceof DocaError) || e.code !== 'offline')
+            throw e;
+    }
+};
+async function dispatch(request) {
     try {
         return await send(request);
     }
     catch (e) {
         if (!(e instanceof DocaError) ||
             e.code !== 'offline' ||
-            !['plan', 'start', 'restart'].includes(request.op))
+            !['plan', 'start', 'restart', 'grant'].includes(request.op))
             throw e;
         starting ??= launchSupervisor().finally(() => {
             starting = undefined;

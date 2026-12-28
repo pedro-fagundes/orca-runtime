@@ -250,7 +250,7 @@ async function acquireCompose(root: string, r: Resource, id: string): Promise<Le
   }
 }
 
-async function acquireDatabase(root: string, db: Database, id: string): Promise<Lease> {
+async function acquireDatabase(root: string, db: Database, id: string, deadline?: number): Promise<Lease> {
   const t = db.tunnel
   const info: Usage = {
     id,
@@ -306,7 +306,12 @@ async function acquireDatabase(root: string, db: Database, id: string): Promise<
         '127.0.0.1:' + t.localPort + ':' + t.target + ':' + t.targetPort,
         t.user + '@' + t.host,
       ]
-      const guard = (lease.guard = await launch({ file: '/usr/bin/ssh', args, env: {}, cwd: root }, () => {}))
+      const guard = (lease.guard = await launch(
+        { file: '/usr/bin/ssh', args, env: {}, cwd: root },
+        () => {},
+        [],
+        deadline,
+      ))
       info.identity = guard.identity
       for (let i = 0; i < 30; i++) {
         if (!guard.alive) break
@@ -357,7 +362,9 @@ export class Resources {
     if (step.database) {
       const db = step.database
       const id = key(run.root, ['database', db, step.profiles.filter((v) => v.scope === 'database')])
-      await this.attach(run, id, () => acquireDatabase(run.root, db, id))
+      await this.attach(run, id, () =>
+        acquireDatabase(run.root, db, id, step.profiles.find((b) => b.scope === 'database')?.until),
+      )
     }
   }
   async release(run: Run) {

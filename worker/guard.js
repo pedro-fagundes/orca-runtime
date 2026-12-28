@@ -46,6 +46,16 @@ if (process.send) {
         if (!self || self.group !== process.pid || closing || started)
             return void close();
         started = true;
+        const deadline = input.deadline;
+        if (deadline !== undefined) {
+            if (!Number.isSafeInteger(deadline) || Date.now() >= deadline)
+                return void close();
+            const check = () => {
+                if (Date.now() >= deadline)
+                    void close();
+            };
+            setInterval(check, 180).unref();
+        }
         const v = input.invocation;
         const child = spawn(v.file, v.args, {
             cwd: v.cwd,

@@ -8,6 +8,8 @@ import { DocaError, exists, readJSON, secureDir, statePath } from './storage.ts'
 import { program, environment, home, user } from './tools.ts'
 import { version } from './model.ts'
 import type { Control, Response, Result, View } from './control.ts'
+import type { Provision } from './access.ts'
+type Protected = { op: 'grant'; grant: Provision } | { op: 'withdraw'; version: string }
 export const socketPath = () => statePath('control.sock')
 export const ledgerPath = () => statePath('runs.json')
 const offline = () =>
@@ -16,9 +18,10 @@ const offline = () =>
     'Supervisor local indisponível.',
     'Reabra a prévia para iniciar o supervisor sob demanda.',
   )
-async function send(control: Control): Promise<Result> {
+async function send(control: Control | Protected): Promise<Result> {
   const path = socketPath()
   if (!(await exists(path))) throw offline()
+  await secureDir()
   const stat = await lstat(path)
   if (!stat.isSocket() || stat.uid !== user.uid || stat.mode & 0o077)
     throw new DocaError('unsafe_path', 'Socket local sem proteção de usuário.')
@@ -98,14 +101,25 @@ export const statusRequest = (): Control => ({
   request: randomUUID(),
   root: home,
 })
-export async function control(request: Control) {
+export const control = (request: Control) => dispatch(request)
+export const grant = async (grant: Provision) => {
+  await dispatch({ op: 'grant', grant })
+}
+export const withdraw = async (version: string) => {
+  try {
+    await send({ op: 'withdraw', version })
+  } catch (e) {
+    if (!(e instanceof DocaError) || e.code !== 'offline') throw e
+  }
+}
+async function dispatch(request: Control | Protected) {
   try {
     return await send(request)
   } catch (e) {
     if (
       !(e instanceof DocaError) ||
       e.code !== 'offline' ||
-      !['plan', 'start', 'restart'].includes(request.op)
+      !['plan', 'start', 'restart', 'grant'].includes(request.op)
     )
       throw e
     starting ??= launchSupervisor().finally(() => {

@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { ps } from './processes.ts'
 import { environment } from './tools.ts'
 export type Invocation = { file: string; args: string[]; env: Record<string, string>; cwd: string }
-type Input = { op: 'start'; invocation: Invocation } | { op: 'stop' }
+type Input = { op: 'start'; invocation: Invocation; deadline?: number } | { op: 'stop' }
 let started = false,
   closing = false
 async function close() {
@@ -41,6 +41,14 @@ if (process.send) {
     const self = (await ps()).get(process.pid)
     if (!self || self.group !== process.pid || closing || started) return void close()
     started = true
+    const deadline = input.deadline
+    if (deadline !== undefined) {
+      if (!Number.isSafeInteger(deadline) || Date.now() >= deadline) return void close()
+      const check = () => {
+        if (Date.now() >= deadline) void close()
+      }
+      setInterval(check, 180).unref()
+    }
     const v = input.invocation
     const child = spawn(v.file, v.args, {
       cwd: v.cwd,

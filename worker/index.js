@@ -1,6 +1,7 @@
 import { interactive, panelOperation } from "./panel.js";
 import { Inventory } from "./inventory.js";
 import { validRequest } from "./model.js";
+import { Vault } from "./vault.js";
 let shutdown;
 function refusal(code, reason) {
     throw Object.assign(new Error(reason), { code });
@@ -45,7 +46,15 @@ export default function activate(orca) {
             refusal('capability_denied', 'Revise o acesso do Doca.');
         return panelOperation(inventory, input, ctx.signal);
     });
+    const vault = new Vault({ secrets: orca.secrets, protection: () => orca.host.call('secrets.protection') });
+    const access = orca.panels.handle('doca.access', async (input, ctx) => {
+        if (!['workspace:read', 'secrets:own'].every((c) => orca.grantedCapabilities.includes(c)) ||
+            !orca.secrets)
+            refusal('capability_denied', 'Revise a permissão do cofre.');
+        return vault.dispatch(input, ctx.signal);
+    });
     shutdown = () => {
+        access.dispose();
         manage.dispose();
         request.dispose();
         inventory.stop();
