@@ -56,7 +56,12 @@ export function capture(push: (line: LogLine) => void, values: string[] = []) {
   }
 }
 export type Managed = { child: ChildProcess; identity: Identity; main: number; alive: boolean; exit?: string }
-export async function launch(invocation: Invocation, push: (line: LogLine) => void, values: string[] = []) {
+export async function launch(
+  invocation: Invocation,
+  push: (line: LogLine) => void,
+  values: string[] = [],
+  deadline?: number,
+) {
   const node = await program('node')
   if (!node) throw new DocaError('missing_node', 'Instale Node 22.18 ou superior para o supervisor.')
   const child = spawn(node, [fileURLToPath(new URL('./guard.js', import.meta.url))], {
@@ -104,7 +109,7 @@ export async function launch(invocation: Invocation, push: (line: LogLine) => vo
           rejectStart()
         }
       })
-      child.send({ op: 'start', invocation }, (error) => {
+      child.send({ op: 'start', invocation, deadline }, (error) => {
         if (error) rejectStart()
       })
     })
@@ -123,9 +128,8 @@ export async function launch(invocation: Invocation, push: (line: LogLine) => vo
 export async function stopManaged(m: Managed, port?: number) {
   const { child, identity } = m
   const old = (await ps()).get(identity.pid)
-  if (old) {
+  if (old && child.connected) {
     if (
-      !child.connected ||
       child.pid !== identity.pid ||
       child.exitCode !== null ||
       child.signalCode !== null ||

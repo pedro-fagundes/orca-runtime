@@ -28,6 +28,8 @@ Para a CLI, use Node 24 e execute `node /caminho/do/plugin/worker/cli.js help` n
 
 Os controles de ciclo de vida iniciam um supervisor local sob demanda. Ele pode continuar depois de fechar o painel. O supervisor usa Node instalado no Mac. A execução de receitas usa os runtimes e as dependências já preparados pelo usuário. O Docker Compose é opcional e o acesso SSH exige identidade e destino explicitamente configurados.
 
+Em **Receitas**, revise a entrada, as portas, o critério de prontidão e as dependências. A 0.3 registra referências a perfis, mas ainda não possui cofre. Partidas que exigem um perfil ficam bloqueadas. O histórico permite revisar um recurso Compose próprio após perda do supervisor.
+
 ## Acesso e privacidade
 
 A partir de 0.2, a atualização requer revisão de acesso. O perfil `trusted-worker` executa código Node com os privilégios do usuário no host. As capacidades do Orca não são uma sandbox do sistema operacional.

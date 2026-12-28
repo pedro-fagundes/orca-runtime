@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { checkout, parallel } from "./tools.js";
 import { collect, associate } from "./inventory.js";
 import { readJSON, save, statePath, keyFor, publicError, fail, DocaError } from "./storage.js";
 import { operationPattern } from "./model.js";
@@ -7,7 +8,7 @@ import { view } from "./client.js";
 import { operate } from "./operations.js";
 import { fields } from "./schema.js";
 import { live } from "./control.js";
-import { record, records, register } from "./config.js";
+import { record, records, register, projectFileAvailable } from "./config.js";
 import { discover } from "./discovery.js";
 const linkPath = () => statePath('links.json');
 export async function interactive(source, signal) {
@@ -77,7 +78,7 @@ async function link(data, req) {
     await save(linkPath(), list);
     return { linked: req.action === 'link' };
 }
-async function catalog(data) {
+async function catalog(data, signal) {
     const items = new Map();
     for (const w of data.workspaces) {
         if (!w.local || !w.exists || w.home)
@@ -87,6 +88,7 @@ async function catalog(data) {
             root: w.path,
             name: w.project || w.name,
             branch: w.git?.branch ?? w.branch ?? undefined,
+            gitRoot: w.git?.root === w.path,
             key,
             workspaceId: w.id,
             projectId: w.projectId ?? undefined,
@@ -94,20 +96,25 @@ async function catalog(data) {
             count: 0,
         });
     }
-    for (const rec of await records()) {
+    // Refresh branches when listing the catalog, never during an unrelated control action.
+    await parallel(await records(), 4, async (rec) => {
+        signal?.throwIfAborted();
         const key = keyFor(rec.root), w = items.get(key);
-        const match = associate(rec.root, rec.detection?.git, data.workspaces);
+        const git = signal ? await checkout(rec.root, signal) : rec.detection?.git;
+        const match = associate(rec.root, git, data.workspaces);
         items.set(key, {
             key,
             root: rec.root,
             name: w?.name ?? basename(rec.root),
-            branch: rec.detection?.git?.branch ?? w?.branch,
+            branch: git?.branch ?? (signal ? undefined : w?.branch),
             mode: rec.mode,
+            gitRoot: git?.root === rec.root,
             count: rec.config.recipes.length,
             workspaceId: w?.workspaceId ?? match.workspaceId,
             projectId: w?.projectId ?? match.projectId,
         });
-    }
+    });
+    signal?.throwIfAborted();
     return [...items.values()].sort((a, b) => a.name.localeCompare(b.name) || a.root.localeCompare(b.root));
 }
 export async function panelOperation(inventory, raw, signal) {
@@ -133,7 +140,7 @@ export async function panelOperation(inventory, raw, signal) {
                 }
                 return { updated, total: found.records.length, skipped: found.skipped.length };
             }
-            const options = await catalog(data);
+            const options = await catalog(data, req.action === 'catalog' ? signal : undefined);
             if (req.action === 'catalog')
                 return options;
             const project = options.find((v) => v.key === req.key);
@@ -144,20 +151,22 @@ export async function panelOperation(inventory, raw, signal) {
                 fail('not_permitted', 'Use a CLI local para escrever ou reverter arquivos.');
             if (req.action === 'config') {
                 const rec = await record(project.root);
+                const canImport = await projectFileAvailable(project.root);
                 if (!rec.value) {
                     const result = (await operate(project.root, 'panel', 'detect'));
                     return {
+                        canImport,
                         revision: rec.revision,
                         value: { mode: 'new', config: result.proposal, detection: result },
                     };
                 }
-                return rec;
+                return { ...rec, canImport };
             }
             signal.throwIfAborted();
             return operate(project.root, 'panel', req.action, opts, req.input);
         };
         const result = await apply();
-        if (['start', 'stop', 'restart', 'link', 'unlink', 'worktree'].includes(req.action))
+        if (['start', 'stop', 'restart', 'link', 'unlink', 'worktree', 'recover'].includes(req.action))
             inventory.invalidate();
         return { id: req.id, ok: true, result };
     }

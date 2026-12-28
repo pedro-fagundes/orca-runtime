@@ -1,25 +1,17 @@
 import { createServer, createConnection } from 'node:net'
-import { lstat, unlink, chmod, open } from 'node:fs/promises'
+import { lstat, unlink, chmod } from 'node:fs/promises'
 import { Engine } from './engine.ts'
 import { version } from './model.ts'
-import { DocaError, exists, publicError, secureDir, statePath } from './storage.ts'
+import { DocaError, exists, publicError, privateLock } from './storage.ts'
 import { socketPath } from './client.ts'
 import { user } from './tools.ts'
 import type { Response } from './control.ts'
 
 async function main() {
   process.umask(0o077)
-  await secureDir()
   const path = socketPath()
-  const lock = statePath('.starting')
-  let handle
-  try {
-    handle = await open(lock, 'wx', 0o600)
-  } catch {
-    const meta = await lstat(lock)
-    if (meta.uid === user.uid && meta.isFile() && Date.now() - meta.mtimeMs > 30000) await unlink(lock)
-    return
-  }
+  // Hold the lease through shutdown, including the last write after the socket disappears.
+  const handle = await privateLock('supervisor')
   const engine = new Engine()
   let pending = 0,
     lastUse = Date.now(),
@@ -37,7 +29,7 @@ async function main() {
     socket.on('data', (chunk) => {
       if (sent || closing) return
       raw += chunk
-      if (raw.length > 16000) {
+      if (raw.length > 24000) {
         socket.destroy()
         return
       }
@@ -86,9 +78,11 @@ async function main() {
       server.listen(path, resolve)
     })
     await chmod(path, 0o600)
+  } catch (e) {
+    if (server.listening) server.close()
+    throw e
   } finally {
-    await handle.close()
-    await unlink(lock)
+    if (!server.listening) await handle.close()
   }
   async function stop() {
     if (closing) return
@@ -98,6 +92,7 @@ async function main() {
     try {
       await engine.shutdown()
     } finally {
+      await handle.close()
       process.exit(0)
     }
   }

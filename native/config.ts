@@ -1,5 +1,5 @@
 import { join, dirname } from 'node:path'
-import { mkdir, readdir, realpath, stat } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, stat } from 'node:fs/promises'
 import {
   atomic,
   encode,
@@ -17,6 +17,7 @@ import {
   fail,
 } from './storage.ts'
 import { checkout, inside, parallel, physical } from './tools.ts'
+import { pythonSignature } from './python.ts'
 import { type Detection, stackSummary } from './discovery.ts'
 import { type Config, type Recipe, validate, safeRelative } from './schema.ts'
 
@@ -113,9 +114,26 @@ export async function inspectRecipe(root: string, r: Recipe) {
   } else if (entry.kind === 'file') {
     text = (await textFile(await scopedFile(dir, entry.path), 1024 * 1024))!
   } else {
-    text = (await textFile(join(dir, 'pyproject.toml'))) ?? entry.name
+    const files = new Set<string>()
+    for (const moduleName of [entry.name, entry.target?.split(':')[0]]) {
+      if (!moduleName) continue
+      const segments = moduleName.split('.')
+      const base = segments.join('/')
+      files.add(base + '.py')
+      files.add(base + '/__main__.py')
+      for (let i = 1; i <= segments.length; i++) files.add(segments.slice(0, i).join('/') + '/__init__.py')
+    }
+    const inputs: string[] = []
+    for (const path of files) {
+      if (!(await exists(join(dir, path)))) continue
+      const value = await textFile(await scopedFile(dir, path), 1024 * 1024)
+      if (value === undefined) throw new DocaError('conflict', 'A entrada Python mudou durante a revisão.')
+      inputs.push(path, hash(value))
+    }
+    text = JSON.stringify([entry, inputs])
   }
-  return { dir, signature: hash(text) }
+  const python = r.runtime === 'python' ? await pythonSignature(dir) : undefined
+  return { dir, signature: hash(text), ...(python ? { python } : {}) }
 }
 export async function fingerprint(root: string, config: Config) {
   const git = await checkout(root)
@@ -139,6 +157,17 @@ export async function trusted(root: string) {
       'Compare a configuração e aplique a revisão escolhida.',
     )
   return value
+}
+export async function projectFileAvailable(root: string) {
+  const dir = join(root, '.orca')
+  if ((await physical(dir)) !== dir) return false
+  const file = join(dir, 'runtime.json')
+  try {
+    const info = await lstat(file)
+    return info.isFile() && info.size <= 256 * 1024
+  } catch {
+    return false
+  }
 }
 export async function projectConfig(root: string) {
   const dir = join(root, '.orca')

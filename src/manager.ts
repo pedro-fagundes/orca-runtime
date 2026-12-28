@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import type { Snapshot, Workspace } from '../native/model.ts'
 import type { Config, Recipe } from '../native/schema.ts'
+import type { Detection } from '../native/discovery.ts'
 import type { RecordEntry } from '../native/config.ts'
 import type { Project } from '../native/panel.ts'
 import type { LogLine, Plan, Run, Result } from '../native/control.ts'
@@ -10,7 +11,14 @@ import { bridge } from './bridge.ts'
 type Review = {
   confirm: string
   revision: string
-  changes: { kind: string; id: string; op: string }[]
+  source: 'diff' | 'import'
+  changes: {
+    kind: 'recipes' | 'resources' | 'databases'
+    id: string
+    op: 'add' | 'remove' | 'change'
+    before?: unknown
+    after?: unknown
+  }[]
   value: RecordEntry
 }
 export type Tab = 'start' | 'runs' | 'config' | 'tree'
@@ -30,9 +38,11 @@ export function useManager({ data, active, focusId }: Args) {
   const [filter, setFilter] = useState('')
   const [current, setCurrent] = useState<RecordEntry>()
   const [draft, setDraft] = useState<Config>()
+  const [canImport, setCanImport] = useState(false)
   const [recipe, choose] = useState('')
   const [port, setPort] = useState('')
   const [runId, setRun] = useState(focusId)
+  const [recovery, setRecovery] = useState<Result['recovery']>()
   const [logs, setLogs] = useState<LogLine[]>()
   const [review, setReview] = useState<Review>()
   const [plan, setPlan] = useState<Plan>()
@@ -50,6 +60,7 @@ export function useManager({ data, active, focusId }: Args) {
   const run = runs.find((r) => r.id === runId)
   const modified = JSON.stringify(current?.config) !== JSON.stringify(draft)
   function reset() {
+    setRecovery(undefined)
     setPlan(undefined)
     setReview(undefined)
     setPort('')
@@ -75,9 +86,11 @@ export function useManager({ data, active, focusId }: Args) {
   async function reload(k: string, signal: AbortSignal) {
     setCurrent(undefined)
     setDraft(undefined)
+    setCanImport(false)
     setBranches([])
     if (!k) return
-    const rec = await invoke<{ value: RecordEntry }>({ key: k, action: 'config' }, signal)
+    const rec = await invoke<{ value: RecordEntry; canImport: boolean }>({ key: k, action: 'config' }, signal)
+    setCanImport(rec.canImport)
     setCurrent(rec.value)
     setDraft(rec.value.config)
     choose(rec.value.config.recipes[0]?.id ?? '')
@@ -87,10 +100,7 @@ export function useManager({ data, active, focusId }: Args) {
     const root = focus ?? data.managed?.runs.find((r) => r.id === focusId)?.root
     const picked =
       list.find((v) => v.root === root) ??
-      list.find((v) => v.workspaceId === active?.id && v.count > 0) ??
-      list.find((v) => v.root === active?.path) ??
-      list.find((v) => v.count > 0) ??
-      list[0]
+      (active?.local && !active.home && active.exists ? list.find((v) => v.root === active.path) : undefined)
     setProjects(list)
     setKey(picked?.key ?? '')
     await reload(picked?.key ?? '', signal)
@@ -122,10 +132,27 @@ export function useManager({ data, active, focusId }: Args) {
     setReview(undefined)
     setPlan(undefined)
   }
+  function replaceDraft(next: Config, id = recipe) {
+    reset()
+    setDraft(next)
+    choose(id)
+  }
+  function readDeclarations() {
+    void task(async (signal) => {
+      const {
+        root: _,
+        proposal: __,
+        ...detection
+      } = await invoke<Detection>({ key, action: 'detect' }, signal)
+      setCurrent((v) => (v ? { ...v, detection } : v))
+      setCanImport(detection.orcaFiles.includes('.orca/runtime.json'))
+      setNotice('Declarações relidas. Nenhum script executado.')
+    })
+  }
   function inspect(action: 'diff' | 'import') {
     void task(async (signal) => {
       const p = await invoke<Review>({ action, key, ...(action === 'diff' ? { input: draft } : {}) }, signal)
-      setReview(p)
+      setReview({ ...p, source: action })
       setDraft(p.value.config)
       choose(p.value.config.recipes[0]?.id ?? '')
     })
@@ -136,8 +163,8 @@ export function useManager({ data, active, focusId }: Args) {
       const done = await invoke<{ changed: boolean }>(
         {
           key,
-          action: 'apply',
-          input: review.value.config,
+          action: review.source === 'import' ? 'import' : 'apply',
+          ...(review.source === 'diff' ? { input: review.value.config } : {}),
           options: { expected: review.revision, confirm: review.confirm },
         },
         signal,
@@ -199,6 +226,23 @@ export function useManager({ data, active, focusId }: Args) {
       }
     })
   }
+  function recover(r: Run) {
+    void task(async (signal) => {
+      const answer = await invoke<Result>(
+        {
+          key,
+          action: 'recover',
+          options: { runId: r.id, ...(recovery?.runId === r.id ? { confirm: recovery.confirm } : {}) },
+        },
+        signal,
+      )
+      if (answer.recovery?.released) {
+        setRecovery(undefined)
+        await bridge.update(true)
+        setNotice('Reconciliação confirmada. Os volumes foram preservados.')
+      } else setRecovery(answer.recovery)
+    })
+  }
   function makeTree() {
     void task(async (signal) => {
       const result = await invoke<{ path: string; confirm: string; created?: boolean }>(
@@ -235,9 +279,13 @@ export function useManager({ data, active, focusId }: Args) {
     projects,
     key,
     filter,
-    setFilter,
+    setFilter: (v: string) => {
+      setFilter(v)
+      if (v !== filter) setPlan(undefined)
+    },
     current,
     draft,
+    canImport,
     recipe,
     choose,
     port,
@@ -267,11 +315,15 @@ export function useManager({ data, active, focusId }: Args) {
     changeProject,
     changeTab,
     edit,
+    replaceDraft,
+    readDeclarations,
     inspect,
     commit,
     preview,
     start,
     runAction,
+    recovery,
+    recover,
     makeTree,
     sync,
   }

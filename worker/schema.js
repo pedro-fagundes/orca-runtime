@@ -99,9 +99,13 @@ export function validate(input) {
                 fields(e, 'kind name target') &&
                 r.runtime === 'python' &&
                 typeof e.name === 'string' &&
-                /^[a-z_][\w.]{0,120}$/i.test(e.name) &&
+                e.name.length <= 121 &&
+                /^[a-z_]\w*(?:\.[a-z_]\w*)*$/i.test(e.name) &&
                 (e.target === undefined ||
-                    (e.name === 'uvicorn' && typeof e.target === 'string' && /^[\w.]+:\w+$/.test(e.target))), 'módulo Python');
+                    (e.name === 'uvicorn' &&
+                        typeof e.target === 'string' &&
+                        e.target.length <= 180 &&
+                        /^[a-z_]\w*(?:\.[a-z_]\w*)*:[a-z_]\w*$/i.test(e.target))), 'módulo Python');
         if (r.port !== undefined) {
             const p = r.port;
             expect(fields(p, 'mode value key') &&

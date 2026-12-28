@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { DocaError, exists, readJSON, secureDir, statePath } from "./storage.js";
 import { program, environment, home, user } from "./tools.js";
 import { version } from "./model.js";
+import { pending } from "./recovery.js";
 export const socketPath = () => statePath('control.sock');
 export const ledgerPath = () => statePath('runs.json');
 const offline = () => new DocaError('offline', 'Supervisor local indisponível.', 'Reabra a prévia para iniciar o supervisor sob demanda.');
@@ -14,6 +15,7 @@ async function send(control) {
     const path = socketPath();
     if (!(await exists(path)))
         throw offline();
+    await secureDir();
     const stat = await lstat(path);
     if (!stat.isSocket() || stat.uid !== user.uid || stat.mode & 0o077)
         throw new DocaError('unsafe_path', 'Socket local sem proteção de usuário.');
@@ -98,7 +100,7 @@ export async function control(request) {
     catch (e) {
         if (!(e instanceof DocaError) ||
             e.code !== 'offline' ||
-            !['plan', 'start', 'restart'].includes(request.op))
+            !['plan', 'start', 'restart', 'recover'].includes(request.op))
             throw e;
         starting ??= launchSupervisor().finally(() => {
             starting = undefined;
@@ -125,6 +127,7 @@ export async function view() {
                 destination: null,
                 cause: 'Sem confirmação do supervisor.',
             })) ?? [],
+            recovery: previous?.receipts?.map(pending) ?? previous?.recovery,
             issue: issue ?? previous?.issue,
             lastCheck: previous?.lastCheck,
         };

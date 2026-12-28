@@ -51,7 +51,7 @@ export function capture(push, values = []) {
         };
     };
 }
-export async function launch(invocation, push, values = []) {
+export async function launch(invocation, push, values = [], deadline) {
     const node = await program('node');
     if (!node)
         throw new DocaError('missing_node', 'Instale Node 22.18 ou superior para o supervisor.');
@@ -99,7 +99,7 @@ export async function launch(invocation, push, values = []) {
                     rejectStart();
                 }
             });
-            child.send({ op: 'start', invocation }, (error) => {
+            child.send({ op: 'start', invocation, deadline }, (error) => {
                 if (error)
                     rejectStart();
             });
@@ -121,9 +121,8 @@ export async function launch(invocation, push, values = []) {
 export async function stopManaged(m, port) {
     const { child, identity } = m;
     const old = (await ps()).get(identity.pid);
-    if (old) {
-        if (!child.connected ||
-            child.pid !== identity.pid ||
+    if (old && child.connected) {
+        if (child.pid !== identity.pid ||
             child.exitCode !== null ||
             child.signalCode !== null ||
             !sameIdentity(identity, old) ||

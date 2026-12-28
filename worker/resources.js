@@ -10,6 +10,8 @@ import { secureDir, statePath } from "./storage.js";
 import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { listeners, owners, destination, localPort } from "./network.js";
 import { launch, stopManaged } from "./lifecycle.js";
+import { containerTime, checkNetwork } from "./recovery.js";
+import { hostId } from "./storage.js";
 const key = (root, detail) => hash(encode([root, detail])).slice(0, 24);
 const readyContainer = async (c, id) => {
     const state = await c.exec([
@@ -22,7 +24,7 @@ const readyContainer = async (c, id) => {
     ]);
     return state === 'true healthy' || state === 'true none';
 };
-async function owned(c, id, project, mark) {
+export async function owned(c, id, project, mark) {
     if (!mark || !/^[a-f0-9]{64}$/.test(id) || !/^doca-[a-f0-9]{14}$/.test(project))
         return false;
     return ((await c.exec([
@@ -42,15 +44,20 @@ async function releaseExclusive(res) {
         await stopManaged(res.guard, res.info.port);
     if (res.client && res.project) {
         const c = res.client, id = res.info.container;
-        if (id) {
-            if (!(await owned(c, id, res.project, res.mark)))
+        if (id && !res.containerRemoved) {
+            if (!(await owned(c, id, res.project, res.mark)) ||
+                (res.started && (await containerTime(c, id)) !== res.started))
                 throw new DocaError('identity', 'Não foi possível confirmar o container criado.');
             await c.exec(['stop', '--timeout', '2', id]);
+            if (!(await owned(c, id, res.project, res.mark)))
+                throw new DocaError('identity', 'Confirmação de autoria perdida. O container foi preservado.');
             await c.exec(['rm', id]);
+            // Retain the initial identity in the receipt until the network is reconciled as well.
+            res.containerRemoved = true;
         }
         if (res.network) {
-            const users = await c.exec(['network', 'inspect', res.network, '--format', '{{len .Containers}}']);
-            if (users === '0')
+            const users = await checkNetwork(c, res.network, res.project);
+            if (users === 0)
                 await c.exec(['network', 'rm', res.network]);
         }
     }
@@ -200,6 +207,7 @@ async function acquireCompose(root, r, id) {
                 const bound = await c.exec(['port', created, r.internal + '/tcp']);
                 if (bound.split('\n').some((s) => s.endsWith(':' + r.published))) {
                     info.transport = true;
+                    res.started = await containerTime(c, created);
                     return res;
                 }
             }
@@ -215,7 +223,7 @@ async function acquireCompose(root, r, id) {
         await unlink(override).catch(() => { });
     }
 }
-async function acquireDatabase(root, db, id) {
+async function acquireDatabase(root, db, id, deadline) {
     const t = db.tunnel;
     const info = {
         id,
@@ -270,7 +278,7 @@ async function acquireDatabase(root, db, id) {
                 '127.0.0.1:' + t.localPort + ':' + t.target + ':' + t.targetPort,
                 t.user + '@' + t.host,
             ];
-            const guard = (lease.guard = await launch({ file: '/usr/bin/ssh', args, env: {}, cwd: root }, () => { }));
+            const guard = (lease.guard = await launch({ file: '/usr/bin/ssh', args, env: {}, cwd: root }, () => { }, [], deadline));
             info.identity = guard.identity;
             for (let i = 0; i < 30; i++) {
                 if (!guard.alive)
@@ -298,12 +306,40 @@ async function acquireDatabase(root, db, id) {
 }
 export class Resources {
     leases = new Map();
+    receipts(runs) {
+        const out = [];
+        for (const l of this.leases.values()) {
+            const r = runs.find((r) => r.id === l.info.consumers[0]);
+            if (!r || !l.info.exclusive || !l.client || !l.project || !l.mark || !l.info.container || !l.started)
+                continue;
+            out.push({
+                host: hostId(),
+                root: r.root,
+                runId: r.id,
+                origin: r.origin,
+                owner: r.owner,
+                consumers: [...l.info.consumers],
+                project: l.project,
+                mark: l.mark,
+                context: l.client.context,
+                endpoint: hash(l.client.endpoint),
+                container: l.info.container,
+                network: l.network,
+                started: l.started,
+                service: l.info.title,
+                port: l.info.port,
+            });
+        }
+        return out;
+    }
     view() {
         return [...this.leases.values()].map((l) => l.info);
     }
     async attach(run, id, create) {
         const existing = this.leases.get(id);
         const res = existing ?? (await create());
+        if (existing && res.releaseFailed)
+            throw new DocaError('recovery_required', 'Uma liberação anterior está pendente. Confira o histórico antes de reutilizar.');
         if (existing && (!res.info.transport || res.info.destination === false))
             throw new DocaError('unhealthy', 'Dependência compartilhada sem saúde confirmada.');
         if (!res.info.consumers.includes(run.id))
@@ -311,30 +347,42 @@ export class Resources {
         this.leases.set(id, res);
         run.resourceIds.push(id);
     }
-    async acquire(run, step) {
+    async acquire(run, step, checkpoint) {
         for (const r of step.resources) {
             const id = key(run.root, ['compose', r]);
             await this.attach(run, id, () => acquireCompose(run.root, r, id));
+            await checkpoint?.();
         }
         if (step.database) {
             const db = step.database;
             const id = key(run.root, ['database', db, step.profiles.filter((v) => v.scope === 'database')]);
-            await this.attach(run, id, () => acquireDatabase(run.root, db, id));
+            await this.attach(run, id, () => acquireDatabase(run.root, db, id, step.profiles.find((b) => b.scope === 'database')?.until));
         }
     }
     async release(run) {
         const problems = [];
         for (const id of [...run.resourceIds].reverse()) {
             const r = this.leases.get(id);
-            if (!r)
+            if (!r || !r.info.consumers.includes(run.id))
                 continue;
             r.info.consumers = r.info.consumers.filter((c) => c !== run.id);
             if (!r.info.consumers.length) {
                 try {
+                    if (r.project && r.network) {
+                        const same = [...this.leases.values()].find((v) => v !== r && v.project === r.project && v.info.exclusive && v.info.consumers.length);
+                        if (same && !same.network) {
+                            same.network = r.network;
+                            r.network = undefined;
+                        }
+                    }
                     await releaseExclusive(r);
                     this.leases.delete(id);
                 }
                 catch {
+                    // Keep the owner and receipt across a failed release or supervisor restart.
+                    r.info.consumers.push(run.id);
+                    r.releaseFailed = true;
+                    r.info.transport = false;
                     r.info.cause = 'Liberação incompleta. Confira a identidade do recurso.';
                     problems.push(id);
                 }
@@ -346,9 +394,18 @@ export class Resources {
     async health() {
         for (const lease of this.leases.values()) {
             const i = lease.info;
+            if (lease.releaseFailed)
+                continue;
             try {
-                if (lease.client && i.container)
+                if (lease.client && i.container) {
                     i.transport = await readyContainer(lease.client, i.container);
+                    if (i.exclusive &&
+                        lease.started &&
+                        (await containerTime(lease.client, i.container)) !== lease.started) {
+                        i.transport = false;
+                        i.cause = 'Container reiniciado fora do Doca. Confira o estado antes de retomar.';
+                    }
+                }
                 if (lease.db) {
                     i.transport = lease.guard
                         ? lease.guard.alive && owners(await listeners(), i.port).some((p) => p.pid === lease.guard?.main)

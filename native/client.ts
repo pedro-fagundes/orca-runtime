@@ -8,6 +8,7 @@ import { DocaError, exists, readJSON, secureDir, statePath } from './storage.ts'
 import { program, environment, home, user } from './tools.ts'
 import { version } from './model.ts'
 import type { Control, Response, Result, View } from './control.ts'
+import { pending, type Receipt } from './recovery.ts'
 export const socketPath = () => statePath('control.sock')
 export const ledgerPath = () => statePath('runs.json')
 const offline = () =>
@@ -19,6 +20,7 @@ const offline = () =>
 async function send(control: Control): Promise<Result> {
   const path = socketPath()
   if (!(await exists(path))) throw offline()
+  await secureDir()
   const stat = await lstat(path)
   if (!stat.isSocket() || stat.uid !== user.uid || stat.mode & 0o077)
     throw new DocaError('unsafe_path', 'Socket local sem proteção de usuário.')
@@ -105,7 +107,7 @@ export async function control(request: Control) {
     if (
       !(e instanceof DocaError) ||
       e.code !== 'offline' ||
-      !['plan', 'start', 'restart'].includes(request.op)
+      !['plan', 'start', 'restart', 'recover'].includes(request.op)
     )
       throw e
     starting ??= launchSupervisor().finally(() => {
@@ -119,7 +121,7 @@ export async function view(): Promise<View> {
   try {
     return (await send(statusRequest())).view!
   } catch (e) {
-    const previous = await readJSON<View>(ledgerPath())
+    const previous = await readJSON<View & { receipts?: Receipt[] }>(ledgerPath())
     const issue = e instanceof DocaError && e.code !== 'offline' ? e.message : undefined
     return {
       online: false,
@@ -135,6 +137,7 @@ export async function view(): Promise<View> {
           destination: null,
           cause: 'Sem confirmação do supervisor.',
         })) ?? [],
+      recovery: previous?.receipts?.map(pending) ?? previous?.recovery,
       issue: issue ?? previous?.issue,
       lastCheck: previous?.lastCheck,
     }

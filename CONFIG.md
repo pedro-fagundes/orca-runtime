@@ -19,12 +19,24 @@ O painel e a CLI aceitam um objeto JSON fechado com `version` igual a `1`, e tr�
 
 A aprovação local associa a configuração, a branch, o commit e os arquivos de entrada verificados. Em pacotes, o Doca verifica o manifesto, não toda a árvore de código ou de dependências. Revise o código, scripts auxiliares e dependências antes de autorizar um checkout. Scripts aprovados têm o acesso do usuário local. A CLI não instala dependências. O runtime Node do supervisor deve estar em um diretório de binários local reconhecido. Python usa primeiro o executável da pasta `.venv` da receita.
 
+### Prévia em Python
+
+O Doca consulta os caminhos do interpretador em [modo isolado e sem carregar o módulo site](https://docs.python.org/3/using/cmdline.html) antes de iniciar a receita. Verifica a entrada local, inclusive arquivos dos módulos e o alvo ASGI, e os [nomes de distribuições instaladas](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) para dependências diretas simples de `pyproject.toml` e `requirements.txt`. A presença não comprova a versão de cada dependência. Marcadores condicionais, URLs e inclusões ficam para revisão. Um módulo fornecido apenas por um carregador personalizado pode exigir uma entrada de arquivo explícita.
+
+A mudança de uma declaração ou de um arquivo Python de entrada local invalida a revisão. Uma mudança no caminho ou na versão do runtime exige outra prévia. O Doca não executa os módulos do projeto na verificação. A partida usa o ambiente preparado do projeto.
+
 ## Compose e bancos
 
 - Um recurso inclui `id`, `file` relativo, `service`, `internal` e `published`. A porta TCP deve coincidir com a do arquivo. A partida usa a imagem local e rede padrão, sem build, download, execução de dependências implícitas ou leitura automática do arquivo de ambiente do projeto. Somente um subconjunto das opções Compose é aceito. Use volumes nomeados. O Doca não apaga volumes.
 - Cada banco tem `id`, `environment`, `port` local e `protocol` igual a `postgres`, `redis` ou `tcp`. Pode referenciar um recurso `compose` ou um `tunnel`. As variáveis de destino são `DB_HOST` e `DB_PORT`, além de `PGHOST` e `PGPORT` para PostgreSQL. A aplicação precisa respeitar essas variáveis.
 - O túnel SSH exige `host`, `user`, `port`, `target`, `targetPort`, `localPort`, `identity` e `knownHosts`. Os dois últimos são nomes de arquivos sob `~/.ssh`, sem conteúdo privado. A identidade do host é obrigatória. O Doca não grava um host novo nem aceita senhas interativas. A operação abre uma porta de loopback apenas quando a partida é autorizada.
 - Develop remoto e homologação requerem túnel e referência `access` do banco. A negociação SSL inicial do protocolo PostgreSQL ou um PING Redis separam o transporte do destino. Isso não valida consultas nem permissões de negócio. Não existe seleção de produção.
+
+## Acessos e recuperação em 0.3
+
+Os campos `aws` e `access` são apenas referências nesta versão. Não há provedor de credenciais. Receitas que exigem uma dessas referências, inclusive bancos de develop remoto e homologação, ficam bloqueadas. Não remova uma proteção para executar contra outro destino.
+
+Após queda do supervisor, verifique os grupos e as portas antes de iniciar serviços. Se existir um recibo Compose, abra **Histórico → Revisar recurso**. Verifique identificação, consumidores, rede e contexto. A liberação é explícita. Se o recurso tiver sido reiniciado fora do Doca ou a propriedade não puder ser confirmada, a ação fica bloqueada. Nenhum volume é removido.
 
 ## Ciclo de vida
 

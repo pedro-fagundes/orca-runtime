@@ -6,6 +6,7 @@ import { checkout, command, program } from './tools.ts'
 import { trusted, inspectRecipe } from './config.ts'
 import { order, type Recipe } from './schema.ts'
 import { meets } from './dependencies.ts'
+import { pythonCheck } from './python.ts'
 import { DocaError, exists, textFile } from './storage.ts'
 import { proposePort, listeners } from './network.ts'
 import { canControl, type Binding, type Control, type Plan, type Run, type Step } from './control.ts'
@@ -70,7 +71,8 @@ export async function executable(r: Recipe, dir: string, root: string) {
     if (!manager) throw new DocaError('missing_manager', 'Gerenciador ' + r.entry.manager + ' indisponível.')
     return { runtime: manager, version }
   }
-  return { runtime: file, version }
+  const python = r.runtime === 'python' ? await pythonCheck(file, file === venv, dir, r.entry) : undefined
+  return { runtime: file, version, python }
 }
 export function invocation(step: Step) {
   const r = step.recipe,
@@ -105,7 +107,12 @@ export function invocation(step: Step) {
   env.DOCA_ENVIRONMENT = r.environment
   return { file: step.runtime, args, env, cwd: step.dir }
 }
-export type AccessCheck = (r: Recipe, databaseProfile?: string) => Promise<Binding[]>
+export type AccessCheck = (
+  r: Recipe,
+  databaseProfile: string | undefined,
+  root: string,
+  fingerprint: string,
+) => Promise<Binding[]>
 export const noAccess: AccessCheck = async (r, db) => {
   if (r.aws || db)
     throw new DocaError('access_required', 'Um perfil protegido precisa ser validado antes de iniciar.')
@@ -133,7 +140,7 @@ export async function plan(req: Control, current: Run[], check: AccessCheck = no
     const { dir } = await inspectRecipe(req.root, r)
     const runtime = await executable(r, dir, req.root)
     const database = config.databases.find((v) => v.id === r.database)
-    const profiles = await check(r, database?.access)
+    const profiles = await check(r, database?.access, req.root, rec.fingerprint!)
     const resources = config.resources.filter((v) => r.compose.includes(v.id) || database?.compose === v.id)
     const reuse =
       r.id !== recipe
@@ -143,7 +150,13 @@ export async function plan(req: Control, current: Run[], check: AccessCheck = no
               x.recipe === r.id &&
               x.status === 'ready' &&
               x.fingerprint === rec.fingerprint &&
-              JSON.stringify(x.profiles) === JSON.stringify(profiles),
+              JSON.stringify(x.profiles) === JSON.stringify(profiles) &&
+              x.dependencies.length === r.needs.length &&
+              // A dependency may have been renewed two or more levels down the graph.
+              r.needs.every((key, i) => {
+                const selected = steps.find((s) => s.recipe.id === key)?.reuse
+                return !!selected && x.dependencies[i] === selected
+              }),
           )
         : undefined
     const port = reuse

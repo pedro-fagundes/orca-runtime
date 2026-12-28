@@ -2,20 +2,23 @@ import { randomUUID } from 'node:crypto'
 import type { Binding, Control, LogLine, Plan, Result, Run, Step, View } from './control.ts'
 import { live, canControl } from './control.ts'
 import { version } from './model.ts'
-import { DocaError, fail, publicError, statePath, save, readJSON, requireRoot } from './storage.ts'
+import { DocaError, fail, keyFor, publicError, statePath, save, readJSON, requireRoot } from './storage.ts'
 import { trusted } from './config.ts'
-import { plan, invocation, noAccess, type AccessCheck } from './planner.ts'
+import { plan, executable, invocation, noAccess, type AccessCheck } from './planner.ts'
 import { localPort, listeners, owners } from './network.ts'
 import { launch, readiness, stopManaged, waitReady, type Managed } from './lifecycle.ts'
-import { Resources } from './resources.ts'
+import { Resources, owned } from './resources.ts'
+import { reconcile, pending, type Receipt } from './recovery.ts'
 import { operationPattern } from './model.ts'
 import { fields, idPattern, validPort } from './schema.ts'
 
 type Active = { handle: Managed; step: Step }
 export type AccessService = {
+  versions?(project?: string): { version: string; until: number }[]
   check: AccessCheck
   materialize(bindings: Binding[]): Promise<Record<string, string>>
   expired(binding: Binding): boolean
+  isRevoked?(binding: Binding): boolean
 }
 const strict: AccessService = {
   check: noAccess,
@@ -29,7 +32,7 @@ export function validateControl(n: unknown): Control {
   const v = n as Control
   const valid =
     fields(v, 'op root origin owner request recipe runId confirm port') &&
-    ['status', 'list', 'plan', 'start', 'get', 'stop', 'restart', 'logs'].includes(v.op) &&
+    ['status', 'list', 'plan', 'start', 'get', 'stop', 'restart', 'logs', 'recover'].includes(v.op) &&
     typeof v.root === 'string' &&
     v.root.startsWith('/') &&
     v.root.length < 2048 &&
@@ -47,6 +50,7 @@ export function validateControl(n: unknown): Control {
 }
 export class Engine {
   private runs: Run[] = []
+  private receipts: Receipt[] = []
   private resources = new Resources()
   private plans = new Map<string, Plan>()
   private handles = new Map<string, Active>()
@@ -54,8 +58,12 @@ export class Engine {
   private lastCheck = Date.now()
   private queue: Promise<unknown> = Promise.resolve()
   private issue?: string
+  private tickIssue?: string
   private tickRunning = false
-  constructor(private access: AccessService = strict) {}
+  constructor(
+    private access: AccessService = strict,
+    private persistent = false,
+  ) {}
   private serial<T>(fn: () => Promise<T>) {
     const work = this.queue.then(fn, fn)
     this.queue = work.catch(() => {})
@@ -63,22 +71,35 @@ export class Engine {
   }
   private async persist() {
     const old = this.runs.filter((r) => !live(r.status) && !this.handles.has(r.id)).slice(-80)
-    this.runs = this.runs.filter((r) => live(r.status) || this.handles.has(r.id) || old.includes(r))
+    const pendingRuns = new Set(this.receipts.flatMap((r) => r.consumers))
+    this.runs = this.runs.filter(
+      (r) => live(r.status) || this.handles.has(r.id) || old.includes(r) || pendingRuns.has(r.id),
+    )
     for (const id of this.logs.keys()) if (!this.runs.some((r) => r.id === id)) this.logs.delete(id)
-    await save(ledger(), this.view())
+    const { unlocked: _, ...state } = this.view()
+    await save(ledger(), { ...state, receipts: [...this.receipts, ...this.resources.receipts(this.runs)] })
   }
   async recover() {
-    const prior = await readJSON<View>(ledger())
+    const prior = await readJSON<View & { receipts?: Receipt[] }>(ledger())
     if (!prior) return
     // After a crash the old IPC handles no longer exist. Never gain control by PID.
     this.runs = prior.runs
+    this.receipts = prior.receipts ?? []
     for (const r of this.runs)
       if (live(r.status)) {
-        r.status = 'interrupted'
+        const expired = r.deadline !== undefined && r.deadline <= Date.now()
+        r.status = expired ? 'expired' : 'interrupted'
         r.ended = Date.now()
-        r.reason = 'Conexão com o supervisor anterior perdida. Confira a saída do grupo antes de retomar.'
+        r.reason = expired
+          ? 'Prazo vencido durante a desconexão do supervisor. Confira a saída do grupo.'
+          : 'Conexão com o supervisor anterior perdida. Confira a saída do grupo antes de retomar.'
+        r.listener = undefined
       }
-    if (prior.resources?.length)
+    if (
+      prior.resources?.some(
+        (r) => r.exclusive && r.type === 'compose' && !this.receipts.some((c) => c.container === r.container),
+      )
+    )
       this.issue = 'Verifique os recursos do supervisor anterior. Nenhum recurso foi assumido.'
     await this.persist()
   }
@@ -94,12 +115,18 @@ export class Engine {
   view(): View {
     return {
       online: true,
+      recovery: this.receipts.map(pending),
+      persistent: this.persistent,
+      unlocked: this.access.versions?.(),
       supervisor: process.pid,
       runs: this.runs,
       resources: this.resources.view(),
       lastCheck: this.lastCheck,
       version,
-      issue: this.issue,
+      issue:
+        this.issue ??
+        this.tickIssue ??
+        (this.receipts.length ? 'Há recursos Compose pendentes de reconciliação no histórico.' : undefined),
     }
   }
   busy() {
@@ -112,6 +139,37 @@ export class Engine {
   private check(bindings: Binding[]) {
     if (bindings.some((b) => this.access.expired(b)))
       throw new DocaError('expired', 'Acesso vencido ou indisponível. Revise e faça uma nova partida.')
+  }
+  private async preflight(p: Plan) {
+    if ((await trusted(p.root)).fingerprint !== p.fingerprint)
+      throw new DocaError('conflict', 'A configuração mudou durante a prévia.')
+    const reuse = p.steps.filter((step) => step.reuse)
+    if (reuse.length) await this.resources.health()
+    const table = reuse.length ? await listeners() : undefined
+    for (const step of p.steps) {
+      this.check(step.profiles)
+      if (!step.reuse) {
+        const runtime = await executable(step.recipe, step.dir, p.root)
+        if (runtime.runtime !== step.runtime || runtime.version !== step.version)
+          throw new DocaError(
+            'conflict',
+            'O runtime mudou desde a prévia. Confira a versão antes de iniciar.',
+          )
+      }
+      // A prior grant can still be valid for a running service but superseded for new starts.
+      if (step.profiles.length) await this.access.materialize(step.profiles)
+      if (!step.reuse) continue
+      const run = this.runs.find((r) => r.id === step.reuse)
+      const active = this.handles.get(step.reuse)
+      if (
+        !run ||
+        run.status !== 'ready' ||
+        !active ||
+        !this.resources.healthy(run) ||
+        !(await readiness(active.handle, run, active.step, table))
+      )
+        throw new DocaError('unavailable', 'A dependência mudou. Refaça a prévia.')
+    }
   }
   private async start(p: Plan) {
     const current = await trusted(p.root)
@@ -128,12 +186,17 @@ export class Engine {
           )
           if (!reused) throw new DocaError('unavailable', 'A dependência mudou. Refaça a prévia.')
           this.check(reused.profiles)
+          if (reused.profiles.length) await this.access.materialize(reused.profiles)
           byId.set(step.recipe.id, reused)
           continue
         }
         const r = step.recipe
         const needs = r.needs.map((k) => byId.get(k)!)
+        const deadlines = [...step.profiles.map((b) => b.until), ...needs.map((r) => r.deadline)].filter(
+          (t): t is number => t !== undefined,
+        )
         const run: Run = {
+          deadline: deadlines.length ? Math.min(...deadlines) : undefined,
           id: randomUUID(),
           root: p.root,
           recipe: r.id,
@@ -160,10 +223,11 @@ export class Engine {
         byId.set(r.id, run)
         this.event(run, 'Prévia confirmada. Verificando dependências.')
         await this.persist()
-        const keyValues = await this.access.materialize(run.profiles)
-        await this.resources.acquire(run, step)
+        await this.resources.acquire(run, step, () => this.persist())
         const verify = () => {
           this.check(run.profiles)
+          if (run.deadline !== undefined && Date.now() >= run.deadline)
+            fail('expired', 'O prazo de uma dependência venceu durante a partida.')
           for (const dep of needs) {
             this.check(dep.profiles)
             if (dep.status !== 'ready' || !this.handles.get(dep.id)?.handle.alive)
@@ -181,14 +245,20 @@ export class Engine {
           await lease.release()
         }
         const cmd = invocation(step)
+        const keyValues = await this.access.materialize(run.profiles)
+        if (step.database?.protocol === 'postgres' && keyValues.DB_USER && keyValues.DB_PASSWORD) {
+          keyValues.PGUSER = keyValues.DB_USER
+          keyValues.PGPASSWORD = keyValues.DB_PASSWORD
+        }
         Object.assign(cmd.env, keyValues)
-        const hidden = Object.values(keyValues).filter((v) => v.length >= 4)
+        const hidden = [...new Set(Object.values(keyValues))].sort((a, b) => b.length - a.length)
         verify()
-        const handle = await launch(cmd, (line) => this.log(run.id, line), hidden)
+        const handle = await launch(cmd, (line) => this.log(run.id, line), hidden, run.deadline)
         this.handles.set(run.id, { handle, step })
         run.identity = handle.identity
         await this.persist()
         await waitReady(handle, run, step, verify)
+        verify()
         run.status = 'ready'
         this.event(run, 'Critério de prontidão confirmado • ' + run.probe)
         await this.persist()
@@ -198,7 +268,7 @@ export class Engine {
       const why = publicError(e)
       for (const r of created.reverse()) {
         try {
-          await this.stopOne(r, 'failed', why.message)
+          await this.stopOne(r, why.code === 'expired' ? 'expired' : 'failed', why.message)
         } catch {
           r.issue = 'Falha na reversão. Verifique o grupo e os recursos da execução.'
         }
@@ -207,21 +277,32 @@ export class Engine {
       throw e
     }
   }
-  private async stopOne(run: Run, final: 'stopped' | 'expired' | 'failed', why: string) {
+  private async stopOne(run: Run, final: 'stopped' | 'expired' | 'revoked' | 'failed', why: string) {
     run.status = 'stopping'
     run.reason = why
     const m = this.handles.get(run.id)
     try {
+      const verifyPort = !!m || !!(run.issue && run.ended)
       if (m) {
-        await stopManaged(m.handle, run.port)
+        await stopManaged(m.handle)
         this.handles.delete(run.id)
       }
-      await this.resources.release(run)
-      run.status = final
-      run.ended = Date.now()
-      run.issue = undefined
+      run.ended ??= Date.now()
       run.listener = undefined
       run.processes = []
+      // Once our process group is gone, a new listener must not keep our tunnel or database alive.
+      await this.resources.release(run)
+      if (verifyPort && run.port) {
+        const holder = owners(await listeners(), run.port)[0]
+        if (holder)
+          throw new DocaError(
+            'port_busy',
+            'O grupo saiu. A porta ' + run.port + ' está ocupada pelo PID ' + holder.pid + '.',
+            'O novo processo foi preservado. Confira a lista de portas.',
+          )
+      }
+      run.status = final
+      run.issue = undefined
       this.event(run, why)
     } catch (e) {
       run.issue = publicError(e).message
@@ -237,7 +318,15 @@ export class Engine {
       (v) => (live(v.status) || this.handles.has(v.id)) && v.dependencies.includes(run.id),
     )
   }
-  private async stopTree(run: Run, why: string, final: 'expired' | 'stopped' | 'failed', cascade: boolean) {
+  private async stopTree(
+    run: Run,
+    why: string,
+    final: 'expired' | 'revoked' | 'stopped' | 'failed',
+    cascade: boolean,
+    ancestors = new Set<string>(),
+  ) {
+    if (ancestors.has(run.id)) return
+    const path = new Set([...ancestors, run.id])
     const consumers = this.consumers(run)
     if (consumers.length && !cascade)
       throw new DocaError(
@@ -245,13 +334,35 @@ export class Engine {
         'Outra execução ainda depende deste serviço.',
         'Pare primeiro os consumidores.',
       )
-    for (const next of consumers) await this.stopTree(next, why, final, true)
-    if (live(run.status) || this.handles.has(run.id) || run.issue) await this.stopOne(run, final, why)
-    for (const dep of run.dependencies) {
-      const child = this.runs.find((r) => r.id === dep)
-      if (child && live(child.status) && !child.explicit && !this.consumers(child).length)
-        await this.stopTree(child, 'Último consumidor encerrado.', final, false)
+    let problem: unknown
+    for (const next of consumers) {
+      try {
+        await this.stopTree(next, why, final, true, path)
+      } catch (e) {
+        problem ??= e
+      }
     }
+    if (this.consumers(run).length)
+      throw problem ?? new DocaError('shared', 'Um consumidor ainda não confirmou a saída.')
+    if (live(run.status) || this.handles.has(run.id) || run.issue) {
+      try {
+        await this.stopOne(run, final, why)
+      } catch (e) {
+        problem ??= e
+      }
+    }
+    if (!this.handles.has(run.id))
+      for (const dep of run.dependencies) {
+        const child = this.runs.find((r) => r.id === dep)
+        if (child && live(child.status) && !child.explicit && !this.consumers(child).length) {
+          try {
+            await this.stopTree(child, 'Último consumidor encerrado.', 'stopped', false, path)
+          } catch (e) {
+            problem ??= e
+          }
+        }
+      }
+    if (problem) throw problem
   }
   async tick() {
     if (this.tickRunning) return
@@ -262,14 +373,20 @@ export class Engine {
         for (const r of alive) {
           if (!live(r.status)) continue
           const expired = r.profiles.find((p) => this.access.expired(p))
-          if (expired)
+          if (expired) {
+            const revoked = this.access.isRevoked?.(expired)
             await this.stopTree(
               r,
-              'Acesso vencido • ' + expired.scope + ' · ' + expired.profile + ' · ' + expired.version,
-              'expired',
+              (revoked ? 'Acesso revogado • ' : 'Acesso vencido • ') +
+                expired.scope +
+                ' · ' +
+                expired.profile +
+                ' · ' +
+                expired.version,
+              revoked ? 'revoked' : 'expired',
               true,
             )
-          else if (!this.handles.get(r.id)?.handle.alive)
+          } else if (!this.handles.get(r.id)?.handle.alive)
             await this.stopTree(r, 'O processo encerrou fora do Doca.', 'failed', true)
         }
         if (alive.length && Date.now() - this.lastCheck > 2500) {
@@ -295,8 +412,9 @@ export class Engine {
           if (changed) await this.persist()
         }
       })
+      this.tickIssue = undefined
     } catch (e) {
-      this.issue = publicError(e).message
+      this.tickIssue = publicError(e).message
     } finally {
       this.tickRunning = false
     }
@@ -316,6 +434,8 @@ export class Engine {
       return {
         view: {
           ...this.view(),
+          unlocked: this.access.versions?.(keyFor(req.root)),
+          recovery: this.receipts.filter((r) => r.root === req.root).map(pending),
           runs: this.runs.filter((r) => r.root === req.root),
           resources: this.resources
             .view()
@@ -324,6 +444,17 @@ export class Engine {
       }
     return this.serial(async () => {
       const find = () => this.runs.find((r) => r.id === req.runId && r.root === req.root)
+      if (req.op === 'recover') {
+        const receipt = this.receipts.find((r) => r.root === req.root && r.runId === req.runId)
+        if (!receipt)
+          throw new DocaError('not_found', 'Nenhum recurso exclusivo pendente para esta execução.')
+        const result = await reconcile(req, receipt, this.runs, this.resources.view(), owned)
+        if ('released' in result && result.released) {
+          this.receipts = this.receipts.filter((v) => v !== receipt)
+          await this.persist()
+        }
+        return { recovery: result }
+      }
       const existing = this.runs.find((r) => r.explicit && operationKey(r) === operationKey(req))
       if (['plan', 'start', 'restart'].includes(req.op) && existing) {
         if (req.recipe && req.recipe !== existing.recipe)
@@ -334,6 +465,18 @@ export class Engine {
         if (!req.recipe) throw new DocaError('invalid_params', 'Informe a receita.')
         for (const [k, p] of this.plans) if (p.expires <= Date.now()) this.plans.delete(k)
         const p = await plan(req, this.runs, this.access.check)
+        if (
+          this.receipts.some((r) =>
+            p.steps.some(
+              (s) => s.database?.port === r.port || s.resources.some((v) => v.published === r.port),
+            ),
+          )
+        )
+          throw new DocaError(
+            'recovery_required',
+            'Uma dependência ainda pertence à sessão anterior.',
+            'Revise a recuperação antes de usar essa porta.',
+          )
         this.plans.set(p.confirm, p)
         return { plan: p }
       }
@@ -348,14 +491,13 @@ export class Engine {
         )
           throw new DocaError('preview_required', 'Prévia ausente, vencida ou de outra operação.')
         this.plans.delete(p.confirm)
+        await this.preflight(p)
         let previous: Run | undefined
         if (req.op === 'restart') {
           const old = (previous = find())
           if (!old || old.recipe !== p.recipe || !canControl(old, req.root, req.origin, req.owner))
             throw new DocaError('not_owned', 'Execução fora da sua autorização.')
           if (this.consumers(old).length) throw new DocaError('shared', 'Há consumidores ativos.')
-          if ((await trusted(p.root)).fingerprint !== p.fingerprint)
-            throw new DocaError('conflict', 'A configuração mudou durante a prévia.')
           if (live(old.status)) await this.stopOne(old, 'stopped', 'Reinício explícito.')
         }
         try {

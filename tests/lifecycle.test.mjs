@@ -37,6 +37,15 @@ test(
         new Set(),
         table,
       )
+      const explicit = await proposePort(
+        { mode: 'arg', value: one.port, key: '--port' },
+        one.port,
+        new Set(),
+        table,
+      )
+      assert.equal(explicit.requested, one.port)
+      assert.notEqual(explicit.port, one.port)
+      assert.equal(explicit.ownerPid, process.pid)
       assert.equal(port.ownerPid, process.pid)
       assert.notEqual(port.port, one.port)
       other = await localPort(port.port)

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { once } from 'node:events'
-import { collect } from '../worker/inventory.js'
+import { collect, associate } from '../worker/inventory.js'
 import { readProcesses } from '../worker/processes.js'
 import { visible } from '../worker/model.js'
 import { program } from '../worker/tools.js'
@@ -18,7 +18,9 @@ test(
     const python = await program('python3')
     if (!python) return t.skip('Python 3 indisponível')
     const base = await realpath(await mkdtemp(join(tmpdir(), 'doca-inventory-')))
-    const main = join(base, 'main'),
+    const parent = join(base, 'project')
+    await mkdir(parent)
+    const main = join(parent, 'main'),
       linked = join(base, 'linked'),
       outside = join(base, 'outside')
     const children = []
@@ -105,6 +107,17 @@ test(
       assert.ok(owns(group(node), nodePort))
       assert.equal(group(node).git.branch, 'trunk')
       assert.equal(group(py).git.branch, 'experiment')
+      const folder = {
+        id: 'folder',
+        kind: 'folder',
+        projectId: 'main-folder',
+        path: parent,
+        exists: true,
+        local: true,
+      }
+      const related = associate(group(py).cwd, group(py).git, [folder])
+      assert.ok(visible(related, 'project', folder))
+      assert.equal(visible(related, 'workspace', folder), false)
       assert.ok(owns(group(py), pyPort))
       assert.equal(group(worker).processes[0].listeners.length, 0)
       assert.equal(group(worker).cwd, linked)

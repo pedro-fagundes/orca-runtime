@@ -74,6 +74,12 @@ export function Details({
                   </Field>
                 </>
               )}
+              {item?.projectId && !w && (
+                <Field name="Projeto">
+                  {data.workspaces.find((s) => s.local && s.projectId === item.projectId)?.project ??
+                    'Sem nome confirmado'}
+                </Field>
+              )}
               <Field name="Workspace">
                 {w ? (w.home ? 'Pasta pessoal' : w.name) : 'Sem vínculo com workspace'}
               </Field>

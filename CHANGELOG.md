@@ -3,6 +3,7 @@
 ## 0.3.0
 
 - Descoberta local, validação e revisão de receitas, criação de worktrees, controle por ID, prévia de portas, logs filtrados e associação visual de processos externos.
+- Editor guiado de receitas e dependências. O Doca relê uma importação ao confirmar, verifica pré-condições Python e conserva recibos para revisar a liberação de recursos Compose.
 - CLI local e painel usam o mesmo serviço. O supervisor sob demanda abre um socket Unix privado e inicia somente entradas aprovadas. O Doca não instala serviços de login automaticamente.
 - Recursos locais Compose, alvos de banco declarados e transporte SSH com verificação de destino. As credenciais remotas permanecem bloqueadas na ausência de um provedor validado.
 - As capacidades declaradas no Orca são as mesmas da 0.2. O worker passa a gravar o cadastro privado e pode executar receitas autorizadas e controlar os processos que iniciou. Antes de reverter, pare suas execuções pelo histórico. As configurações locais são independentes do Git.

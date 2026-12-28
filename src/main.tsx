@@ -126,6 +126,10 @@ function App() {
     return () => clearInterval(id)
   }, [])
   useEffect(() => {
+    // Discard pending plans and protected fields before acting in another context.
+    showManage(undefined)
+  }, [workspaceKey, error?.access, contextIssue?.access])
+  useEffect(() => {
     open('')
     search('')
   }, [workspaceKey, page])
