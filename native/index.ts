@@ -1,4 +1,5 @@
 import { collect, Inventory, type WorkspaceSource } from './inventory.ts'
+import { wire } from './wire.ts'
 import { validRequest, type Reply } from './model.ts'
 type Disposable = { dispose(): void }
 export type Caller = {
@@ -56,7 +57,7 @@ export default function activate(orca: WorkerHost) {
       const result = await inventory.get(input.refresh, ctx.signal)
       return {
         op: input.op,
-        data: input.epoch === result.epoch && input.revision === result.revision ? null : result,
+        data: input.epoch === result.epoch && input.revision === result.revision ? null : wire(result),
       }
     } catch (e) {
       if (ctx.signal.aborted) refusal('cancelled', 'Leitura cancelada.')

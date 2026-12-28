@@ -1,4 +1,5 @@
 import { collect, Inventory } from "./inventory.js";
+import { wire } from "./wire.js";
 import { validRequest } from "./model.js";
 let shutdown;
 function refusal(code, reason) {
@@ -28,7 +29,7 @@ export default function activate(orca) {
             const result = await inventory.get(input.refresh, ctx.signal);
             return {
                 op: input.op,
-                data: input.epoch === result.epoch && input.revision === result.revision ? null : result,
+                data: input.epoch === result.epoch && input.revision === result.revision ? null : wire(result),
             };
         }
         catch (e) {
