@@ -10,7 +10,7 @@
     "check:sdk": "orca plugin types . && tsc -p tsconfig.sdk.json",
     "build:worker": "tsc -p tsconfig.worker.json && node scripts/dependencies.mjs",
     "build": "npm run build:worker && tsc --noEmit && vite build && node scripts/standalone.mjs && node scripts/check-panel.mjs",
-    "test": "npm run build:worker && node --test tests/*.test.mjs",
+    "test": "npm run build:worker && node --test tests/*.test.mjs tests/*.client.mjs",
     "format": "prettier --write src/ native/ tests/ scripts/ vite.config.ts",
     "check:panel": "node scripts/check-panel.mjs"
   },
