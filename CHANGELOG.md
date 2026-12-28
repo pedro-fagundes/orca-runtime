@@ -1,5 +1,13 @@
 # Histórico
 
+## 0.4.0
+
+- Edição guiada de receitas, portas, prontidão, Compose, bancos e perfis. A aprovação se aplica ao checkout e à revisão escolhidos.
+- Novo acesso `secrets:own`. Revise a permissão no Orca antes de usar o cofre. Importação inerte, verificação explícita de identidade AWS, perfis separados por escopo, versão e ambiente, validade estrita e revogação local. Uma identidade válida não comprova o vencimento.
+- Prazos por processo e dependência, interrupção seletiva e retomada manual. A renovação invalida prévias antigas. A CLI e o painel compartilham o supervisor por usuário.
+- Recuperação de recursos Compose mediante conferência de identidade e prévia. O supervisor de login é opcional e requer confirmação própria. O comportamento durante suspensão do sistema não é garantido. Veja [limites, testes e reversão](ACESSOS.md).
+- Antes de voltar à 0.3, encerre as execuções pelo histórico e resolva as pendências de recursos próprios. Revogue os acessos que não pretende manter. Remova o supervisor de login, se o tiver instalado, antes de trocar o código. Mantenha painel e CLI na mesma versão.
+
 ## 0.3.0
 
 - Descoberta local, validação e revisão de receitas, criação de worktrees, controle por ID, prévia de portas, logs filtrados e associação visual de processos externos.

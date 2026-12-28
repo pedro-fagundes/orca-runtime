@@ -1,12 +1,12 @@
 # Doca para Orca
 
-Um painel compacto para inspecionar runtimes locais no macOS. Projeto comunitário gratuito, independente do Orca. Licença MIT.
+Painel de runtimes para macOS. Descubra quem está usando uma porta, compare checkouts e inicie serviços com as dependências e os acessos revisados. Projeto comunitário gratuito, independente do Orca. Licença MIT.
 
 ## Instalação
 
 Use Orca 1.4.315 ou posterior. Em **Settings → Plugins**, escolha **Add plugin → From a Git URL…** e informe a referência de uma [versão publicada](https://github.com/pedro-fagundes/orca-runtime/releases). Confira o autor `pedro-fagundes`, o commit e os acessos antes de instalar. A identidade Git é `pedro-fagundes.runtime`. Uma pasta de desenvolvimento recebe a identidade `local.runtime`. Use uma única cópia ativa.
 
-Abra **Doca** na barra lateral direita. O HTML e os módulos ESM estão incluídos. Não é necessário iniciar o Vite nem instalar dependências para usar o painel. Cada Mac lê seus próprios recursos.
+Para atualizar uma instalação anterior, use **Review update** quando o Orca solicitar outra revisão de acesso. Confira a versão do cabeçalho e desative uma eventual pasta de desenvolvimento que esteja exibindo o painel antigo. Abra **Doca** na barra lateral direita. O HTML e os módulos ESM estão incluídos. Não é necessário iniciar o Vite nem instalar dependências para usar o painel. Cada Mac lê seus próprios recursos.
 
 ## O que é medido
 
@@ -28,6 +28,15 @@ Para a CLI, use Node 24 e execute `node /caminho/do/plugin/worker/cli.js help` n
 
 Os controles de ciclo de vida iniciam um supervisor local sob demanda. Ele pode continuar depois de fechar o painel. O supervisor usa Node instalado no Mac. A execução de receitas usa os runtimes e as dependências já preparados pelo usuário. O Docker Compose é opcional e o acesso SSH exige identidade e destino explicitamente configurados.
 
+### Acessos e vencimento
+
+1. Em **Receitas**, escolha a entrada, o ambiente e a verificação de prontidão. Para banco ou AWS, informe apenas referências a perfis. Compare e autorize a configuração local.
+2. Em **Acessos**, confira checkout, escopo e ambiente. Importe uma sessão SSO nomeada ou cole um bloco de exportação no campo protegido. Para AWS, confirme a consulta externa e a conta e identidade esperadas. Os valores não são devolvidos à interface.
+3. Revise o plano de partida. A prévia distingue processos novos de dependências reutilizadas. Se a porta configurável estiver ocupada, confira a alternativa antes de iniciar.
+4. O vencimento ou a revogação invalida a versão e encerra seus dependentes gerenciados. **Renovar** cria outra versão. Reiniciar exige nova confirmação. Consulte o [guia de acessos e recuperação](ACESSOS.md).
+
+O supervisor de login é opcional e separado da instalação do plugin. O encerramento do Orca, o repouso e o retorno do Mac exigem validação no ambiente em uso. Não há garantia de interrupção pontual com o Mac suspenso.
+
 ## Acesso e privacidade
 
 A partir de 0.2, a atualização requer revisão de acesso. O perfil `trusted-worker` executa código Node com os privilégios do usuário no host. As capacidades do Orca não são uma sandbox do sistema operacional.
@@ -36,8 +45,9 @@ A partir de 0.2, a atualização requer revisão de acesso. O perfil `trusted-wo
 | --- | --- |
 | `workspace:read` | Contexto da janela, projetos, workspaces e identificadores de terminais |
 | `agent:read` | Tipo e estado das sessões no workspace |
+| `secrets:own` | A partir de 0.4, cofre do próprio plugin com proteção confirmada pelo sistema |
 
-O worker usa ps, lsof, Git e a CLI Docker para metadados locais. Não solicita texto do terminal, histórico de conversas ou ambiente dos processos. Não transmite inventários nem inclui telemetria. A CLI Docker só é usada com um endpoint Unix local. Metadados do painel podem revelar nomes e caminhos privados. Revise capturas antes de compartilhá-las.
+O worker usa ps, lsof, Git e a CLI Docker para metadados locais. Não solicita texto do terminal, histórico de conversas ou ambiente dos processos. Não transmite inventários nem inclui telemetria. A CLI Docker só é usada com um endpoint Unix local. Metadados do painel podem revelar nomes e caminhos privados. Revise capturas antes de compartilhá-las. Verificações AWS autorizadas usam a AWS CLI v2. Túneis SSH e serviços escolhidos podem fazer conexões externas. O cadastro, as associações e o histórico ficam na pasta privada `~/Library/Application Support/Doca`. O cofre tem seu próprio armazenamento. Desinstalar o painel não encerra automaticamente serviços nem remove o cadastro.
 
 ## Desenvolvimento
 

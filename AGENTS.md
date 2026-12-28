@@ -27,4 +27,11 @@ Use a CLI do Doca a partir da raiz física do checkout. Ela é distribuída como
 - Consulte `doca get --run RUN_ID` e `doca logs --run RUN_ID`. Pare somente execuções próprias com `doca stop --run RUN_ID --owner AGENTE`. Para reiniciar, use `doca restart --recipe ID --run RUN_ID --owner AGENTE` e repita com o par `--request` e `--confirm` da nova prévia. A propriedade usa identidade da execução, checkout, origem e rótulo do agente no limite de confiança do mesmo usuário local. O rótulo não autentica usuários diferentes.
 - O painel usa o mesmo serviço. A vinculação visual de um processo externo não o torna gerenciado. Não leia ou transcreva dados privados de terminais. Nunca passe credenciais em argumentos, arquivos de configuração ou mensagens.
 
+## Acessos e recuperação
+
+- Uma receita referencia perfis. Somente o usuário fornece valores no cofre protegido do painel. Um agente nunca deve pedir, armazenar ou transmitir blocos de acesso. Em caso de falta de acesso, validade desconhecida, revogação ou vencimento, informe o perfil e o motivo. Não tente outro ambiente ou perfil.
+- Para um recurso pendente de uma execução própria, confira `doca recover --run RUN_ID --owner AGENTE`. Revise o ID do container, o contexto e a rede antes de repetir com `--confirm CONFIRMACAO`. Se a autoria ou o início do recurso divergir, preserve o recurso. Este comando libera um recurso por confirmação. Não retoma a aplicação.
+- `doca supervisor status` informa o estado do serviço de login e do processo ativo. A instalação e a remoção são decisões pessoais do usuário. Não habilite persistência como parte da configuração de receitas. Veja [ACESSOS.md](ACESSOS.md).
+- Quando a versão do processo ativo divergir, conserve a CLI correspondente até encerrar os recursos próprios. Não encerre por PID. Não aplique uma atualização sobre execuções em andamento.
+
 Consulte [o contrato de configuração](CONFIG.md) antes de criar uma receita. Execute `DOCA_TEST_DOCKER=1 npm test` somente com um contexto local, a imagem de teste já disponível e autorização para criar recursos efêmeros.

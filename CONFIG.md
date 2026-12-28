@@ -26,6 +26,12 @@ A aprovação local associa a configuração, a branch, o commit e os arquivos d
 - O túnel SSH exige `host`, `user`, `port`, `target`, `targetPort`, `localPort`, `identity` e `knownHosts`. Os dois últimos são nomes de arquivos sob `~/.ssh`, sem conteúdo privado. A identidade do host é obrigatória. O Doca não grava um host novo nem aceita senhas interativas. A operação abre uma porta de loopback apenas quando a partida é autorizada.
 - Develop remoto e homologação requerem túnel e referência `access` do banco. A negociação SSL inicial do protocolo PostgreSQL ou um PING Redis separam o transporte do destino. Isso não valida consultas nem permissões de negócio. Não existe seleção de produção.
 
+## Perfis da receita
+
+O campo opcional `aws` identifica o acesso geral da aplicação. A referência `access` do banco pertence a outro escopo, mesmo quando os identificadores são iguais. O ambiente da receita e do banco deve coincidir. A configuração representa o destino desejado. A troca afeta a próxima partida confirmada. A execução anterior continua ligada à versão original.
+
+A configuração nunca contém o material de acesso. Consulte [Acessos e recuperação](ACESSOS.md) para os nomes das variáveis, as regras de validade e o uso do cofre. Desbloquear um perfil não inicia uma receita. O mecanismo de entrada consultado deve respeitar o ambiente fornecido pelo Doca.
+
 ## Ciclo de vida
 
 O supervisor sob demanda comunica-se por socket Unix do usuário em pasta privada. Um processo líder por execução guarda o grupo iniciado pelo Doca. Saída do supervisor fecha o IPC e solicita o encerramento do grupo. Depois de perda de identidade, o Doca sinaliza a interrupção em vez de assumir um PID antigo. Containers de outra origem são observados, consumidores compartilham recursos ativos e o último consumidor libera os recursos exclusivos. A janela pode fechar sem interromper o supervisor.
