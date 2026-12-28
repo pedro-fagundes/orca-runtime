@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { checkout, parallel } from './tools.ts'
 import type { WorkspaceSource } from './inventory.ts'
 import { collect, Inventory, associate } from './inventory.ts'
 import { readJSON, save, statePath, keyFor, publicError, fail, DocaError } from './storage.ts'
@@ -101,7 +102,7 @@ async function link(data: Snapshot, req: PanelOperation) {
   await save(linkPath(), list)
   return { linked: req.action === 'link' }
 }
-async function catalog(data: Snapshot) {
+async function catalog(data: Snapshot, signal?: AbortSignal) {
   const items = new Map<string, Project>()
   for (const w of data.workspaces) {
     if (!w.local || !w.exists || w.home) continue
@@ -117,21 +118,25 @@ async function catalog(data: Snapshot) {
       count: 0,
     })
   }
-  for (const rec of await records()) {
+  // Refresh branches when listing the catalog, never during an unrelated control action.
+  await parallel(await records(), 4, async (rec) => {
+    signal?.throwIfAborted()
     const key = keyFor(rec.root),
       w = items.get(key)
-    const match = associate(rec.root, rec.detection?.git, data.workspaces)
+    const git = signal ? await checkout(rec.root, signal) : rec.detection?.git
+    const match = associate(rec.root, git, data.workspaces)
     items.set(key, {
       key,
       root: rec.root,
       name: w?.name ?? basename(rec.root),
-      branch: rec.detection?.git?.branch ?? w?.branch,
+      branch: git?.branch ?? (signal ? undefined : w?.branch),
       mode: rec.mode,
       count: rec.config.recipes.length,
       workspaceId: w?.workspaceId ?? match.workspaceId,
       projectId: w?.projectId ?? match.projectId,
     })
-  }
+  })
+  signal?.throwIfAborted()
   return [...items.values()].sort((a, b) => a.name.localeCompare(b.name) || a.root.localeCompare(b.root))
 }
 export async function panelOperation(inventory: Inventory, raw: unknown, signal: AbortSignal) {
@@ -159,7 +164,7 @@ export async function panelOperation(inventory: Inventory, raw: unknown, signal:
         }
         return { updated, total: found.records.length, skipped: found.skipped.length }
       }
-      const options = await catalog(data)
+      const options = await catalog(data, req.action === 'catalog' ? signal : undefined)
       if (req.action === 'catalog') return options
       const project = options.find((v) => v.key === req.key)
       if (!project) throw new DocaError('invalid_root', 'Selecione um checkout conhecido pelo Doca.')

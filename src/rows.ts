@@ -68,7 +68,12 @@ export function rows(data: Snapshot, scope: Scope, context: Workspace | undefine
     if (page !== 'ports' && page !== g.category && !(page === 'runtime' && g.category === 'transport'))
       continue
     const branch = g.git?.branch ?? w?.branch ?? ''
-    const title = w?.project ?? (g.projectId ? g.git?.root.split('/').at(-1) : null) ?? 'Sem vínculo'
+    const project = g.projectId && data.workspaces.find((s) => s.local && s.projectId === g.projectId)
+    const title =
+      w?.project ??
+      (project ? project.project : undefined) ??
+      (g.projectId ? g.git?.root.split('/').at(-1) : null) ??
+      'Sem vínculo'
     const label = g.name
     const meta = summarize([title, branch, kindNames[g.kind]])
     const extra = ports.length ? ':' + summarize(ports) : 'PID ' + p.pid

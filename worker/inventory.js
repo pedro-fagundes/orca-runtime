@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { version, } from "./model.js";
 import { readProcesses, groupProcesses } from "./processes.js";
@@ -98,6 +98,21 @@ export function associate(cwd, git, ws) {
     if (git) {
         const other = candidates.filter((v) => v.git?.common === git.common && v.git.root !== git.root);
         const sameProject = new Set(other.map((v) => v.projectId).filter(Boolean));
+        // A linked checkout may come from a repository inside a registered folder.
+        // Keep it at project scope. A common directory says nothing about the active workspace.
+        if (!w && !other.length && basename(git.common) === '.git' && dirname(git.common) !== git.root) {
+            const roots = candidates
+                .filter((v) => inside(v.path, dirname(git.common)))
+                .sort((a, b) => b.path.length - a.path.length);
+            const origin = roots[0];
+            if (origin?.projectId && roots[1]?.path !== origin.path)
+                return {
+                    ...none,
+                    projectId: origin.projectId,
+                    certainty: 'provável',
+                    reason: 'O diretório Git comum fica em um subprojeto. O checkout não está aberto como workspace.',
+                };
+        }
         if (sameProject.size === 1 && w?.git?.root !== git.root)
             return {
                 ...none,

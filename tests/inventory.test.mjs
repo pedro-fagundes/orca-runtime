@@ -35,6 +35,22 @@ test('Associação por raiz, revisão, caminho físico e Git comum', () => {
   assert.equal(visible(unknown, 'unlinked'), true)
   assert.equal(visible(unknown, 'workspace', w), false)
 })
+test('Um worktree de subprojeto em outra pasta herda só o escopo de projeto, com evidência provável', () => {
+  const parent = { ...w, kind: 'folder', git: undefined }
+  const linked = { ...git, common: '/r/backend/.git', root: '/outside/feature' }
+  const proof = associate(linked.root, linked, [parent])
+  assert.equal(proof.certainty, 'provável')
+  assert.ok(visible(proof, 'project', parent))
+  assert.equal(visible(proof, 'workspace', parent), false)
+  assert.ok(
+    visible(
+      associate(linked.root, linked, [parent, { ...parent, id: 'second', projectId: 'other' }]),
+      'unlinked',
+    ),
+  )
+  assert.ok(visible(associate(linked.root, linked, [{ ...parent, local: false }]), 'unlinked'))
+  assert.ok(visible(associate(linked.root, { ...linked, common: '/rx/backend/.git' }, [parent]), 'unlinked'))
+})
 test('Host remoto ou desconhecido exige comprovação, mesmo com nome ou caminho idêntico', () => {
   assert.equal(isLocal({ ...w, hostId: 'remote' }, []), false)
   const ambiguous = { ...w, hostId: null, kind: 'folder' }
