@@ -7,7 +7,8 @@ import { trusted } from './config.ts'
 import { plan, invocation, noAccess, type AccessCheck } from './planner.ts'
 import { localPort, listeners, owners } from './network.ts'
 import { launch, readiness, stopManaged, waitReady, type Managed } from './lifecycle.ts'
-import { Resources } from './resources.ts'
+import { Resources, owned } from './resources.ts'
+import { reconcile, pending, type Receipt } from './recovery.ts'
 import { operationPattern } from './model.ts'
 import { fields, idPattern, validPort } from './schema.ts'
 
@@ -17,6 +18,7 @@ export type AccessService = {
   check: AccessCheck
   materialize(bindings: Binding[]): Promise<Record<string, string>>
   expired(binding: Binding): boolean
+  isRevoked?(binding: Binding): boolean
 }
 const strict: AccessService = {
   check: noAccess,
@@ -30,7 +32,7 @@ export function validateControl(n: unknown): Control {
   const v = n as Control
   const valid =
     fields(v, 'op root origin owner request recipe runId confirm port') &&
-    ['status', 'list', 'plan', 'start', 'get', 'stop', 'restart', 'logs'].includes(v.op) &&
+    ['status', 'list', 'plan', 'start', 'get', 'stop', 'restart', 'logs', 'recover'].includes(v.op) &&
     typeof v.root === 'string' &&
     v.root.startsWith('/') &&
     v.root.length < 2048 &&
@@ -48,6 +50,7 @@ export function validateControl(n: unknown): Control {
 }
 export class Engine {
   private runs: Run[] = []
+  private receipts: Receipt[] = []
   private resources = new Resources()
   private plans = new Map<string, Plan>()
   private handles = new Map<string, Active>()
@@ -67,15 +70,20 @@ export class Engine {
   }
   private async persist() {
     const old = this.runs.filter((r) => !live(r.status) && !this.handles.has(r.id)).slice(-80)
-    this.runs = this.runs.filter((r) => live(r.status) || this.handles.has(r.id) || old.includes(r))
+    const pendingRuns = new Set(this.receipts.flatMap((r) => r.consumers))
+    this.runs = this.runs.filter(
+      (r) => live(r.status) || this.handles.has(r.id) || old.includes(r) || pendingRuns.has(r.id),
+    )
     for (const id of this.logs.keys()) if (!this.runs.some((r) => r.id === id)) this.logs.delete(id)
-    await save(ledger(), this.view())
+    const { unlocked: _, ...state } = this.view()
+    await save(ledger(), { ...state, receipts: [...this.receipts, ...this.resources.receipts(this.runs)] })
   }
   async recover() {
-    const prior = await readJSON<View>(ledger())
+    const prior = await readJSON<View & { receipts?: Receipt[] }>(ledger())
     if (!prior) return
     // After a crash the old IPC handles no longer exist. Never gain control by PID.
     this.runs = prior.runs
+    this.receipts = prior.receipts ?? []
     for (const r of this.runs)
       if (live(r.status)) {
         const expired = r.deadline !== undefined && r.deadline <= Date.now()
@@ -86,7 +94,11 @@ export class Engine {
           : 'Conexão com o supervisor anterior perdida. Confira a saída do grupo antes de retomar.'
         r.listener = undefined
       }
-    if (prior.resources?.length)
+    if (
+      prior.resources?.some(
+        (r) => r.exclusive && r.type === 'compose' && !this.receipts.some((c) => c.container === r.container),
+      )
+    )
       this.issue = 'Verifique os recursos do supervisor anterior. Nenhum recurso foi assumido.'
     await this.persist()
   }
@@ -102,6 +114,7 @@ export class Engine {
   view(): View {
     return {
       online: true,
+      recovery: this.receipts.map(pending),
       persistent: this.persistent,
       unlocked: this.access.versions?.(),
       supervisor: process.pid,
@@ -109,7 +122,9 @@ export class Engine {
       resources: this.resources.view(),
       lastCheck: this.lastCheck,
       version,
-      issue: this.issue,
+      issue:
+        this.issue ??
+        (this.receipts.length ? 'Há recursos Compose pendentes de reconciliação no histórico.' : undefined),
     }
   }
   busy() {
@@ -174,7 +189,7 @@ export class Engine {
         byId.set(r.id, run)
         this.event(run, 'Prévia confirmada. Verificando dependências.')
         await this.persist()
-        await this.resources.acquire(run, step)
+        await this.resources.acquire(run, step, () => this.persist())
         const verify = () => {
           this.check(run.profiles)
           if (run.deadline !== undefined && Date.now() >= run.deadline)
@@ -228,7 +243,7 @@ export class Engine {
       throw e
     }
   }
-  private async stopOne(run: Run, final: 'stopped' | 'expired' | 'failed', why: string) {
+  private async stopOne(run: Run, final: 'stopped' | 'expired' | 'revoked' | 'failed', why: string) {
     run.status = 'stopping'
     run.reason = why
     const m = this.handles.get(run.id)
@@ -261,7 +276,7 @@ export class Engine {
   private async stopTree(
     run: Run,
     why: string,
-    final: 'expired' | 'stopped' | 'failed',
+    final: 'expired' | 'revoked' | 'stopped' | 'failed',
     cascade: boolean,
     ancestors = new Set<string>(),
   ) {
@@ -291,14 +306,20 @@ export class Engine {
         for (const r of alive) {
           if (!live(r.status)) continue
           const expired = r.profiles.find((p) => this.access.expired(p))
-          if (expired)
+          if (expired) {
+            const revoked = this.access.isRevoked?.(expired)
             await this.stopTree(
               r,
-              'Acesso vencido • ' + expired.scope + ' · ' + expired.profile + ' · ' + expired.version,
-              'expired',
+              (revoked ? 'Acesso revogado • ' : 'Acesso vencido • ') +
+                expired.scope +
+                ' · ' +
+                expired.profile +
+                ' · ' +
+                expired.version,
+              revoked ? 'revoked' : 'expired',
               true,
             )
-          else if (!this.handles.get(r.id)?.handle.alive)
+          } else if (!this.handles.get(r.id)?.handle.alive)
             await this.stopTree(r, 'O processo encerrou fora do Doca.', 'failed', true)
         }
         if (alive.length && Date.now() - this.lastCheck > 2500) {
@@ -345,6 +366,7 @@ export class Engine {
       return {
         view: {
           ...this.view(),
+          recovery: this.receipts.filter((r) => r.root === req.root).map(pending),
           runs: this.runs.filter((r) => r.root === req.root),
           resources: this.resources
             .view()
@@ -353,6 +375,17 @@ export class Engine {
       }
     return this.serial(async () => {
       const find = () => this.runs.find((r) => r.id === req.runId && r.root === req.root)
+      if (req.op === 'recover') {
+        const receipt = this.receipts.find((r) => r.root === req.root && r.runId === req.runId)
+        if (!receipt)
+          throw new DocaError('not_found', 'Nenhum recurso exclusivo pendente para esta execução.')
+        const result = await reconcile(req, receipt, this.runs, this.resources.view(), owned)
+        if ('released' in result && result.released) {
+          this.receipts = this.receipts.filter((v) => v !== receipt)
+          await this.persist()
+        }
+        return { recovery: result }
+      }
       const existing = this.runs.find((r) => r.explicit && operationKey(r) === operationKey(req))
       if (['plan', 'start', 'restart'].includes(req.op) && existing) {
         if (req.recipe && req.recipe !== existing.recipe)
@@ -363,6 +396,18 @@ export class Engine {
         if (!req.recipe) throw new DocaError('invalid_params', 'Informe a receita.')
         for (const [k, p] of this.plans) if (p.expires <= Date.now()) this.plans.delete(k)
         const p = await plan(req, this.runs, this.access.check)
+        if (
+          this.receipts.some((r) =>
+            p.steps.some(
+              (s) => s.database?.port === r.port || s.resources.some((v) => v.published === r.port),
+            ),
+          )
+        )
+          throw new DocaError(
+            'recovery_required',
+            'Uma dependência ainda pertence à sessão anterior.',
+            'Revise a recuperação antes de usar essa porta.',
+          )
         this.plans.set(p.confirm, p)
         return { plan: p }
       }

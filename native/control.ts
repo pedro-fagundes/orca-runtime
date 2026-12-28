@@ -10,6 +10,7 @@ export type Status =
   | 'stopped'
   | 'failed'
   | 'expired'
+  | 'revoked'
   | 'interrupted'
 export const live = (s: Status) => ['starting', 'ready', 'unhealthy', 'stopping'].includes(s)
 export type Binding = {
@@ -89,7 +90,17 @@ export type Plan = {
   steps: Step[]
 }
 export type LogLine = { at: number; source: 'stdout' | 'stderr' | 'supervisor'; text: string }
+export type Recovery = {
+  runId: string
+  root: string
+  container: string
+  service: string
+  port: number
+  context: string
+  network?: string
+}
 export type View = {
+  recovery?: Recovery[]
   runs: Run[]
   resources: Usage[]
   online: boolean
@@ -103,7 +114,7 @@ export type View = {
 export function canControl(r: Run, root: string, origin: Origin, owner: string) {
   return r.root === root && (origin === 'panel' || (r.origin === 'agent' && r.owner === owner))
 }
-export type Operation = 'status' | 'list' | 'plan' | 'start' | 'get' | 'stop' | 'restart' | 'logs'
+export type Operation = 'status' | 'list' | 'plan' | 'start' | 'get' | 'stop' | 'restart' | 'logs' | 'recover'
 export type Control = {
   op: Operation
   root: string
@@ -115,7 +126,14 @@ export type Control = {
   confirm?: string
   port?: number
 }
-export type Result = { view?: View; run?: Run; plan?: Plan; logs?: LogLine[]; replay?: boolean }
+export type Result = {
+  recovery?: Recovery & { confirm: string; released?: boolean; found: boolean; networkFound: boolean }
+  view?: View
+  run?: Run
+  plan?: Plan
+  logs?: LogLine[]
+  replay?: boolean
+}
 export type Response =
   | { ok: true; result: Result }
   | { ok: false; error: { code: string; message: string; action: string } }

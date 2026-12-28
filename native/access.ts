@@ -253,6 +253,7 @@ export class AccessCache {
       unlockedUntil: Math.min(m.until ?? Infinity, Date.now() + cacheMs),
     })
   }
+  isRevoked = (b: Binding) => this.revoked.has(b.version)
   expired = (b: Binding) => this.revoked.has(b.version) || (b.until !== undefined && Date.now() >= b.until)
   check = async (r: Recipe, db: string | undefined, root: string, fingerprint: string) => {
     const result: Binding[] = []

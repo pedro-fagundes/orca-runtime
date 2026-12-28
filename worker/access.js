@@ -197,6 +197,7 @@ export class AccessCache {
             unlockedUntil: Math.min(m.until ?? Infinity, Date.now() + cacheMs),
         });
     }
+    isRevoked = (b) => this.revoked.has(b.version);
     expired = (b) => this.revoked.has(b.version) || (b.until !== undefined && Date.now() >= b.until);
     check = async (r, db, root, fingerprint) => {
         const result = [];

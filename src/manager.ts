@@ -34,6 +34,7 @@ export function useManager({ data, active, focusId }: Args) {
   const [recipe, choose] = useState('')
   const [port, setPort] = useState('')
   const [runId, setRun] = useState(focusId)
+  const [recovery, setRecovery] = useState<Result['recovery']>()
   const [logs, setLogs] = useState<LogLine[]>()
   const [review, setReview] = useState<Review>()
   const [plan, setPlan] = useState<Plan>()
@@ -51,6 +52,7 @@ export function useManager({ data, active, focusId }: Args) {
   const run = runs.find((r) => r.id === runId)
   const modified = JSON.stringify(current?.config) !== JSON.stringify(draft)
   function reset() {
+    setRecovery(undefined)
     setPlan(undefined)
     setReview(undefined)
     setPort('')
@@ -213,6 +215,23 @@ export function useManager({ data, active, focusId }: Args) {
       }
     })
   }
+  function recover(r: Run) {
+    void task(async (signal) => {
+      const answer = await invoke<Result>(
+        {
+          key,
+          action: 'recover',
+          options: { runId: r.id, ...(recovery?.runId === r.id ? { confirm: recovery.confirm } : {}) },
+        },
+        signal,
+      )
+      if (answer.recovery?.released) {
+        setRecovery(undefined)
+        await bridge.update(true)
+        setNotice('Reconciliação confirmada. Os volumes foram preservados.')
+      } else setRecovery(answer.recovery)
+    })
+  }
   function makeTree() {
     void task(async (signal) => {
       const result = await invoke<{ path: string; confirm: string; created?: boolean }>(
@@ -291,6 +310,8 @@ export function useManager({ data, active, focusId }: Args) {
     preview,
     start,
     runAction,
+    recovery,
+    recover,
     makeTree,
     sync,
   }

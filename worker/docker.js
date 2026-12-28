@@ -12,7 +12,7 @@ export async function localDocker(signal) {
         throw new Error('Contexto não local.');
     const engine = endpoint.includes('/.orbstack/') ? 'OrbStack' : 'Docker';
     // Pin the verified socket, never fall through to the environment's default host.
-    return { context, engine, exec: (args) => call(['--host', endpoint, ...args]) };
+    return { context, engine, endpoint, exec: (args) => call(['--host', endpoint, ...args]) };
 }
 export function bindings(value) {
     return Object.entries(value ?? {}).map(([internal, exposed]) => ({

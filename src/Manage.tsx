@@ -171,6 +171,7 @@ function History({ m }: { m: Manager }) {
         >
           <span>
             {r.recipe} · {r.origin === 'agent' ? 'Agente' : 'Painel'}
+            {data.managed?.recovery?.some((v) => v.runId === r.id) ? ' · revisar Compose' : ''}
           </span>
           <small>
             {statusNames[r.status]} · {new Date(r.created).toLocaleTimeString('pt-BR')}
@@ -201,6 +202,29 @@ function History({ m }: { m: Manager }) {
                 {u.destination === null ? 'não verificado' : u.destination ? 'disponível' : 'indisponível'}
               </p>
             ))}
+          {data.managed?.recovery?.some((v) => v.runId === run.id) && (
+            <div className="step">
+              {m.recovery?.runId === run.id ? (
+                <>
+                  <p>
+                    {m.recovery.service} · {m.recovery.context} · porta {m.recovery.port}
+                  </p>
+                  <p className="path">{m.recovery.container}</p>
+                  <p>
+                    {m.recovery.found
+                      ? 'Parar e remover este container exclusivo.'
+                      : 'O container já saiu. Limpar o registro local.'}{' '}
+                    {m.recovery.networkFound ? 'Remover a rede se estiver vazia.' : ''} Volumes preservados.
+                  </p>
+                </>
+              ) : (
+                <p>Recurso pendente após perda do supervisor.</p>
+              )}
+              <button className="secondary" onClick={() => m.recover(run)}>
+                {m.recovery?.runId === run.id ? 'Confirmar liberação' : 'Revisar recurso'}
+              </button>
+            </div>
+          )}
           {run.profiles.map((p) => (
             <p key={p.version}>
               <Deadline binding={p} />

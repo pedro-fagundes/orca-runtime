@@ -157,7 +157,7 @@ export async function panelOperation(inventory, raw, signal) {
             return operate(project.root, 'panel', req.action, opts, req.input);
         };
         const result = await apply();
-        if (['start', 'stop', 'restart', 'link', 'unlink', 'worktree'].includes(req.action))
+        if (['start', 'stop', 'restart', 'link', 'unlink', 'worktree', 'recover'].includes(req.action))
             inventory.invalidate();
         return { id: req.id, ok: true, result };
     }

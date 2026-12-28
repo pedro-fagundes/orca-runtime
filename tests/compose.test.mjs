@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { Resources } from '../worker/resources.js'
+import { reconcile } from '../worker/recovery.js'
+import { Resources, owned } from '../worker/resources.js'
 import { localPort, destination } from '../worker/network.js'
 import { localDocker } from '../worker/docker.js'
 test(
@@ -47,6 +48,28 @@ test(
       assert.ok(usage.exclusive && usage.transport && db.destination)
       assert.deepEqual(usage.consumers, ['one', 'two'])
       const id = usage.container
+      const req = { origin: 'agent', owner: 'lab', root, runId: one.id }
+      const stopped = [one, two].map((v) => ({
+        ...v,
+        owner: req.owner,
+        origin: 'agent',
+        status: 'interrupted',
+      }))
+      const [receipt] = resources.receipts(stopped)
+      assert.equal(receipt.container, id)
+      await assert.rejects(reconcile({ ...req, owner: 'other' }, receipt, stopped, [], owned), {
+        code: 'not_owned',
+      })
+      await assert.rejects(reconcile(req, receipt, stopped, resources.view(), owned), { code: 'shared' })
+      await assert.rejects(reconcile(req, { ...receipt, started: 'changed' }, stopped, [], owned), {
+        code: 'identity',
+      })
+      const plan = await reconcile(req, receipt, stopped, [], owned)
+      assert.equal(plan.found, true)
+      assert.equal(plan.networkFound, true)
+      await assert.rejects(reconcile({ ...req, confirm: 'stale' }, receipt, stopped, [], owned), {
+        code: 'conflict',
+      })
       const state = await client.exec([
         'inspect',
         '--type',

@@ -52,6 +52,7 @@ export const statusNames = {
   stopped: 'Parado',
   failed: 'Falha',
   expired: 'Vencido',
+  revoked: 'Revogado',
   interrupted: 'Interrompido',
   unhealthy: 'Sem saúde',
 }

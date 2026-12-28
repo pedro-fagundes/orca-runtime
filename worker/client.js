@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { DocaError, exists, readJSON, secureDir, statePath } from "./storage.js";
 import { program, environment, home, user } from "./tools.js";
 import { version } from "./model.js";
+import { pending } from "./recovery.js";
 export const socketPath = () => statePath('control.sock');
 export const ledgerPath = () => statePath('runs.json');
 const offline = () => new DocaError('offline', 'Supervisor local indisponível.', 'Reabra a prévia para iniciar o supervisor sob demanda.');
@@ -112,7 +113,7 @@ async function dispatch(request) {
     catch (e) {
         if (!(e instanceof DocaError) ||
             e.code !== 'offline' ||
-            !['plan', 'start', 'restart', 'grant'].includes(request.op))
+            !['plan', 'start', 'restart', 'grant', 'recover'].includes(request.op))
             throw e;
         starting ??= launchSupervisor().finally(() => {
             starting = undefined;
@@ -139,6 +140,7 @@ export async function view() {
                 destination: null,
                 cause: 'Sem confirmação do supervisor.',
             })) ?? [],
+            recovery: previous?.receipts?.map(pending) ?? previous?.recovery,
             issue: issue ?? previous?.issue,
             lastCheck: previous?.lastCheck,
         };

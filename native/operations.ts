@@ -50,6 +50,7 @@ export const operations = [
   'stop',
   'logs',
   'restart',
+  'recover',
   'status',
 ] as const
 export type Action = (typeof operations)[number]
@@ -119,6 +120,7 @@ export async function operate(path: string, origin: Origin, op: Action, opt: Opt
       return {
         view: {
           ...snapshot,
+          recovery: snapshot.recovery?.filter((v) => v.root === root),
           runs,
           resources: snapshot.resources.filter((r) => runs.some((v) => v.resourceIds.includes(r.id))),
         },

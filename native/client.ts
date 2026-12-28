@@ -8,6 +8,7 @@ import { DocaError, exists, readJSON, secureDir, statePath } from './storage.ts'
 import { program, environment, home, user } from './tools.ts'
 import { version } from './model.ts'
 import type { Control, Response, Result, View } from './control.ts'
+import { pending, type Receipt } from './recovery.ts'
 import type { Provision } from './access.ts'
 type Protected = { op: 'grant'; grant: Provision } | { op: 'withdraw'; version: string }
 export const socketPath = () => statePath('control.sock')
@@ -119,7 +120,7 @@ async function dispatch(request: Control | Protected) {
     if (
       !(e instanceof DocaError) ||
       e.code !== 'offline' ||
-      !['plan', 'start', 'restart', 'grant'].includes(request.op)
+      !['plan', 'start', 'restart', 'grant', 'recover'].includes(request.op)
     )
       throw e
     starting ??= launchSupervisor().finally(() => {
@@ -133,7 +134,7 @@ export async function view(): Promise<View> {
   try {
     return (await send(statusRequest())).view!
   } catch (e) {
-    const previous = await readJSON<View>(ledgerPath())
+    const previous = await readJSON<View & { receipts?: Receipt[] }>(ledgerPath())
     const issue = e instanceof DocaError && e.code !== 'offline' ? e.message : undefined
     return {
       online: false,
@@ -149,6 +150,7 @@ export async function view(): Promise<View> {
           destination: null,
           cause: 'Sem confirmação do supervisor.',
         })) ?? [],
+      recovery: previous?.receipts?.map(pending) ?? previous?.recovery,
       issue: issue ?? previous?.issue,
       lastCheck: previous?.lastCheck,
     }
