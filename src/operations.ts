@@ -1,25 +1,35 @@
+import type { AccessRequest, AccessResult } from '../native/vault.ts'
 import type { PanelOperation } from '../native/panel.ts'
 import { issue } from './bridge.ts'
 export type Operation = Omit<PanelOperation, 'id'>
 type Contract = {
   plugin: {
     request(
-      key: 'doca.operation',
-      input: PanelOperation,
+      key: 'doca.operation' | 'doca.access',
+      input: PanelOperation | AccessRequest,
       opts: { signal: AbortSignal; timeoutMs: number },
     ): Promise<unknown>
   }
 }
-export async function invoke<T>(operation: Operation, signal?: AbortSignal): Promise<T> {
+export const invoke = <T>(operation: Operation, signal?: AbortSignal) =>
+  request<T>('doca.operation', operation, signal)
+export const accessRequest = (operation: Omit<AccessRequest, 'id'>, signal: AbortSignal) =>
+  request<AccessResult>('doca.access', operation, signal)
+async function request<T>(
+  channel: 'doca.operation' | 'doca.access',
+  operation: Operation | Omit<AccessRequest, 'id'>,
+  signal?: AbortSignal,
+): Promise<T> {
   const orca = (globalThis as unknown as { orca?: Contract }).orca
   if (!orca) throw new Error('Abra o painel no Orca.')
   const id = crypto.randomUUID()
+  if (signal?.aborted) throw new Error('Operação cancelada.')
   const ctrl = new AbortController()
   const abort = () => ctrl.abort()
   signal?.addEventListener('abort', abort, { once: true })
   try {
     const answer = (await orca.plugin
-      .request('doca.operation', { id, ...operation }, { signal: ctrl.signal, timeoutMs: 65000 })
+      .request(channel, { id, ...operation }, { signal: ctrl.signal, timeoutMs: 65000 })
       .catch((e) => {
         const v = issue(e)
         throw new Error(v.title + '. ' + v.detail)

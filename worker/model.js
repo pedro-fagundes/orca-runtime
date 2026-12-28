@@ -1,5 +1,5 @@
 // JSON shared by the isolated HTML frame and the worker. No machine-specific defaults.
-export const version = '0.3.0';
+export const version = '0.4.0';
 export function visible(row, scope, context) {
     if (scope === 'host')
         return true;

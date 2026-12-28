@@ -17,7 +17,11 @@ assert.equal(m.publisher, undefined)
 assert.equal(m.execution, 'trusted-worker')
 assert.equal(m.main, 'worker/index.js')
 assert.equal(typeof activate, 'function')
-assert.deepEqual(m.capabilities, [{ kind: 'workspace:read' }, { kind: 'agent:read' }])
+assert.deepEqual(m.capabilities, [
+  { kind: 'workspace:read' },
+  { kind: 'agent:read' },
+  { kind: 'secrets:own' },
+])
 assert.equal(m.engines.orca, '>=1.4.315')
 assert.equal(m.license, 'MIT')
 assert.match(read('LICENSE'), /MIT License/)
@@ -38,6 +42,10 @@ assert.match(html, /<style>[\s\S]+?<\/style>/)
 assert.match(html, /inventory\.read/)
 assert.match(html, /workspace\.readContext/)
 assert.match(html, /doca\.operation/)
+assert.match(html, /doca\.access/)
+assert.match(read('worker/index.js'), /secrets\.protection/)
+assert.match(read('worker/vault.js'), /os-keyring/)
+assert.doesNotMatch(html, /secrets\.(get|set|delete)\b/)
 assert.match(read('worker/cli.js'), /^#!\/usr\/bin\/env node/)
 assert.match(read('worker/supervisor.js'), /createServer/)
 assert.match(read('worker/guard.js'), /disconnect/)

@@ -179,3 +179,44 @@
     padding-inline: 4px;
   }
 }
+.manage .secret-entry {
+  -webkit-text-security: disc;
+  font: 12px/1.45 var(--mono);
+  background: var(--field);
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  min-width: 0;
+  resize: vertical;
+  color: var(--text);
+  padding: 6px 8px;
+}
+.manage .profiles {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.manage .access-heading {
+  justify-content: space-between;
+}
+.manage .access-heading strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.manage .access-heading svg {
+  width: 15px;
+  height: 15px;
+}
+.manage .impact {
+  border-left: 2px solid var(--amber);
+  padding-left: 9px;
+}
+.manage .impact strong {
+  font-size: 11px;
+  color: var(--amber);
+}
+.manage .card .step {
+  min-width: 0;
+  display: flex;
+  overflow-wrap: anywhere;
+  flex-direction: column;
+}

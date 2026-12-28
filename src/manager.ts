@@ -13,7 +13,7 @@ type Review = {
   changes: { kind: string; id: string; op: string }[]
   value: RecordEntry
 }
-export type Tab = 'start' | 'runs' | 'config' | 'tree'
+export type Tab = 'start' | 'runs' | 'config' | 'tree' | 'access'
 export type Args = { data: Snapshot; active?: Workspace; focusId?: string; close: () => void }
 export function entry(r: Recipe) {
   const e = r.entry

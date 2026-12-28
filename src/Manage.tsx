@@ -1,3 +1,4 @@
+import { Access, Deadline } from './Access.tsx'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X, ArrowRight, LoaderCircle, RefreshCw, Play } from 'lucide-react'
 import type { Environment, Recipe } from '../native/schema.ts'
@@ -176,7 +177,7 @@ function History({ m }: { m: Manager }) {
             ))}
           {run.profiles.map((p) => (
             <p key={p.version}>
-              {p.scope} · {p.profile} · {p.until ? new Date(p.until).toLocaleString('pt-BR') : 'sem prazo'}
+              <Deadline binding={p} />
             </p>
           ))}
           <div className="inline actions">
@@ -258,7 +259,15 @@ export function Manage(props: Args) {
           </header>
           <section>
             <p className="note" id="run-subtitle">
-              Supervisor {data.managed?.online ? 'ativo' : 'sob demanda'} · neste Mac
+              Supervisor{' '}
+              {data.managed?.online
+                ? data.managed.persistent
+                  ? 'dedicado ativo'
+                  : 'ativo sob demanda'
+                : data.managed?.issue
+                  ? 'indisponível'
+                  : 'sob demanda'}{' '}
+              · neste Mac
             </p>
             <fieldset disabled={busy}>
               <div className="inline">
@@ -300,6 +309,7 @@ export function Manage(props: Args) {
                     ['start', 'Executar'],
                     ['runs', 'Histórico'],
                     ['config', 'Receitas'],
+                    ['access', 'Acessos'],
                     ['tree', 'Worktree'],
                   ] as const
                 ).map(([id, title]) => (
@@ -385,6 +395,7 @@ export function Manage(props: Args) {
                 </>
               )}
               {tab === 'config' && <Configuration m={m} />}
+              {project && tab === 'access' && <Access key={key} m={m} data={data} />}
               {tab === 'tree' && branches.length > 0 && (
                 <>
                   <label>
@@ -440,6 +451,11 @@ export function Manage(props: Args) {
                         {envNames[s.recipe.environment]} · {s.database?.id ?? 'Sem banco'} ·{' '}
                         {s.recipe.aws ?? 'Sem AWS'}
                       </p>
+                      {s.profiles.map((p) => (
+                        <p key={p.version}>
+                          <Deadline binding={p} />
+                        </p>
+                      ))}
                       {s.port && (
                         <p>
                           {s.requested !== s.port
