@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { realpath } from 'node:fs/promises';
 import { operate, identity, operations } from "./operations.js";
+import { supervisorCommand } from "./login.js";
 import { version } from "./model.js";
 import { DocaError, publicError } from "./storage.js";
 async function stdin() {
@@ -22,10 +23,13 @@ async function main() {
     const [name, ...args] = process.argv.slice(2);
     const root = await realpath(process.cwd());
     const info = await identity(root);
+    if (name === 'supervisor')
+        return { ...info, op: name, result: await supervisorCommand(args) };
     if (!name || name === '--help' || name === 'help')
         return {
             ...info,
             operations,
+            supervisor: ['status', 'install', 'remove'],
             options: [
                 '--recipe',
                 '--request',
