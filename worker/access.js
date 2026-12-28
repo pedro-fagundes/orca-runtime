@@ -166,9 +166,11 @@ export class AccessCache {
             if (now >= p.unlockedUntil || this.expired(p.metadata))
                 this.pending.delete(id);
     }
-    versions() {
+    versions(project) {
         this.sweep();
-        return [...this.pending.values()].map((p) => ({ version: p.metadata.version, until: p.unlockedUntil }));
+        return [...this.pending.values()]
+            .filter((p) => !project || p.metadata.project === project)
+            .map((p) => ({ version: p.metadata.version, until: p.unlockedUntil }));
     }
     remove(id) {
         if (!validVersion(id))

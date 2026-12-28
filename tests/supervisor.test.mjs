@@ -18,6 +18,10 @@ async function testRoot(t) {
   t.after(() => rm(home, { recursive: true, force: true }))
   return { home, root, env }
 }
+test('Renovação em três níveis invalida prévias sem parar a versão em uso', darwin, async (t) => {
+  const { root, env } = await testRoot(t)
+  execFileSync(process.execPath, [resolve('tests/renewal.case.mjs')], { env, cwd: root, timeout: 32000 })
+})
 const asModule = (file) => JSON.stringify(pathToFileURL(resolve('worker', file + '.js')).href)
 test(
   'Instalação sob decisão explícita, reversão e conflito em pasta isolada. Sem chamadas ao launchd',

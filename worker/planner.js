@@ -128,7 +128,13 @@ export async function plan(req, current, check = noAccess) {
                 x.recipe === r.id &&
                 x.status === 'ready' &&
                 x.fingerprint === rec.fingerprint &&
-                JSON.stringify(x.profiles) === JSON.stringify(profiles))
+                JSON.stringify(x.profiles) === JSON.stringify(profiles) &&
+                x.dependencies.length === r.needs.length &&
+                // A dependency may have been renewed two or more levels down the graph.
+                r.needs.every((key, i) => {
+                    const selected = steps.find((s) => s.recipe.id === key)?.reuse;
+                    return !!selected && x.dependencies[i] === selected;
+                }))
             : undefined;
         const port = reuse
             ? { port: reuse.port }

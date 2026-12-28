@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { live, canControl } from "./control.js";
 import { version } from "./model.js";
-import { DocaError, fail, publicError, statePath, save, readJSON, requireRoot } from "./storage.js";
+import { DocaError, fail, keyFor, publicError, statePath, save, readJSON, requireRoot } from "./storage.js";
 import { trusted } from "./config.js";
 import { plan, invocation, noAccess } from "./planner.js";
 import { localPort, listeners, owners } from "./network.js";
@@ -124,6 +124,30 @@ export class Engine {
         if (bindings.some((b) => this.access.expired(b)))
             throw new DocaError('expired', 'Acesso vencido ou indisponível. Revise e faça uma nova partida.');
     }
+    async preflight(p) {
+        if ((await trusted(p.root)).fingerprint !== p.fingerprint)
+            throw new DocaError('conflict', 'A configuração mudou durante a prévia.');
+        const reuse = p.steps.filter((step) => step.reuse);
+        if (reuse.length)
+            await this.resources.health();
+        const table = reuse.length ? await listeners() : undefined;
+        for (const step of p.steps) {
+            this.check(step.profiles);
+            // A prior grant can still be valid for a running service but superseded for new starts.
+            if (step.profiles.length)
+                await this.access.materialize(step.profiles);
+            if (!step.reuse)
+                continue;
+            const run = this.runs.find((r) => r.id === step.reuse);
+            const active = this.handles.get(step.reuse);
+            if (!run ||
+                run.status !== 'ready' ||
+                !active ||
+                !this.resources.healthy(run) ||
+                !(await readiness(active.handle, run, active.step, table)))
+                throw new DocaError('unavailable', 'A dependência mudou. Refaça a prévia.');
+        }
+    }
     async start(p) {
         const current = await trusted(p.root);
         if (current.fingerprint !== p.fingerprint)
@@ -138,6 +162,8 @@ export class Engine {
                     if (!reused)
                         throw new DocaError('unavailable', 'A dependência mudou. Refaça a prévia.');
                     this.check(reused.profiles);
+                    if (reused.profiles.length)
+                        await this.access.materialize(reused.profiles);
                     byId.set(step.recipe.id, reused);
                     continue;
                 }
@@ -347,6 +373,7 @@ export class Engine {
             return {
                 view: {
                     ...this.view(),
+                    unlocked: this.access.versions?.(keyFor(req.root)),
                     recovery: this.receipts.filter((r) => r.root === req.root).map(pending),
                     runs: this.runs.filter((r) => r.root === req.root),
                     resources: this.resources
@@ -394,6 +421,7 @@ export class Engine {
                     p.restartId !== (req.op === 'restart' ? req.runId : undefined))
                     throw new DocaError('preview_required', 'Prévia ausente, vencida ou de outra operação.');
                 this.plans.delete(p.confirm);
+                await this.preflight(p);
                 let previous;
                 if (req.op === 'restart') {
                     const old = (previous = find());
@@ -401,13 +429,6 @@ export class Engine {
                         throw new DocaError('not_owned', 'Execução fora da sua autorização.');
                     if (this.consumers(old).length)
                         throw new DocaError('shared', 'Há consumidores ativos.');
-                    if ((await trusted(p.root)).fingerprint !== p.fingerprint)
-                        throw new DocaError('conflict', 'A configuração mudou durante a prévia.');
-                    for (const step of p.steps) {
-                        this.check(step.profiles);
-                        if (!step.reuse)
-                            await this.access.materialize(step.profiles);
-                    }
                     if (live(old.status))
                         await this.stopOne(old, 'stopped', 'Reinício explícito.');
                 }

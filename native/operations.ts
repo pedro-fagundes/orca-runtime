@@ -114,7 +114,7 @@ export async function operate(path: string, origin: Origin, op: Action, opt: Opt
     else if (!opt.request) throw new DocaError('invalid_params', 'Repita o ID da prévia em --request.')
   }
   if (['list', 'status', 'get', 'logs'].includes(op)) {
-    const snapshot = await view()
+    const { unlocked: _unlocked, ...snapshot } = await view()
     const runs = snapshot.runs.filter((r) => r.root === root)
     if (op === 'list' || op === 'status')
       return {
