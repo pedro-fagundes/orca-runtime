@@ -102,7 +102,25 @@ test(
       await resources.release(one)
       assert.ok(await destination(port.port, 'redis'))
       assert.deepEqual(usage.consumers, ['two'])
+      // Hold the real resource while an isolated failure blocks the ownership check.
+      const lease = resources.leases.get(usage.id)
+      const original = lease.client.exec
+      lease.client.exec = async () => {
+        throw Error('offline')
+      }
+      try {
+        await assert.rejects(resources.release(two), { code: 'release_failed' })
+        assert.deepEqual(usage.consumers, ['two'])
+        assert.equal(resources.receipts(stopped)[0].container, id)
+        await assert.rejects(resources.acquire({ id: 'third', root, resourceIds: [] }, step), {
+          code: 'recovery_required',
+        })
+        assert.ok(await destination(port.port, 'redis'))
+      } finally {
+        lease.client.exec = original
+      }
       await resources.release(two)
+      assert.equal(resources.receipts(stopped).length, 0)
       assert.equal(await destination(port.port, 'redis'), false)
       assert.equal(await client.exec(['ps', '-aq', '--filter', 'id=' + id]), '')
       assert.equal(await client.exec(['network', 'ls', '-q', '--filter', 'id=' + network]), '')

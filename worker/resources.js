@@ -44,7 +44,7 @@ async function releaseExclusive(res) {
         await stopManaged(res.guard, res.info.port);
     if (res.client && res.project) {
         const c = res.client, id = res.info.container;
-        if (id) {
+        if (id && !res.containerRemoved) {
             if (!(await owned(c, id, res.project, res.mark)) ||
                 (res.started && (await containerTime(c, id)) !== res.started))
                 throw new DocaError('identity', 'Não foi possível confirmar o container criado.');
@@ -52,7 +52,8 @@ async function releaseExclusive(res) {
             if (!(await owned(c, id, res.project, res.mark)))
                 throw new DocaError('identity', 'Confirmação de autoria perdida. O container foi preservado.');
             await c.exec(['rm', id]);
-            res.info.container = undefined;
+            // Retain the initial identity in the receipt until the network is reconciled as well.
+            res.containerRemoved = true;
         }
         if (res.network) {
             const users = await checkNetwork(c, res.network, res.project);
@@ -337,6 +338,8 @@ export class Resources {
     async attach(run, id, create) {
         const existing = this.leases.get(id);
         const res = existing ?? (await create());
+        if (existing && res.releaseFailed)
+            throw new DocaError('recovery_required', 'Uma liberação anterior está pendente. Confira o histórico antes de reutilizar.');
         if (existing && (!res.info.transport || res.info.destination === false))
             throw new DocaError('unhealthy', 'Dependência compartilhada sem saúde confirmada.');
         if (!res.info.consumers.includes(run.id))
@@ -360,7 +363,7 @@ export class Resources {
         const problems = [];
         for (const id of [...run.resourceIds].reverse()) {
             const r = this.leases.get(id);
-            if (!r)
+            if (!r || !r.info.consumers.includes(run.id))
                 continue;
             r.info.consumers = r.info.consumers.filter((c) => c !== run.id);
             if (!r.info.consumers.length) {
@@ -376,6 +379,10 @@ export class Resources {
                     this.leases.delete(id);
                 }
                 catch {
+                    // Keep the owner and receipt across a failed release or supervisor restart.
+                    r.info.consumers.push(run.id);
+                    r.releaseFailed = true;
+                    r.info.transport = false;
                     r.info.cause = 'Liberação incompleta. Confira a identidade do recurso.';
                     problems.push(id);
                 }
@@ -387,6 +394,8 @@ export class Resources {
     async health() {
         for (const lease of this.leases.values()) {
             const i = lease.info;
+            if (lease.releaseFailed)
+                continue;
             try {
                 if (lease.client && i.container) {
                     i.transport = await readyContainer(lease.client, i.container);

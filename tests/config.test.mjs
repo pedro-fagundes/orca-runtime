@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { setTimeout as pause } from 'node:timers/promises'
 import { validate, emptyConfig } from '../worker/schema.js'
-import { localPort } from '../worker/network.js'
+import { localPort, owners, listeners } from '../worker/network.js'
 import { ps } from '../worker/processes.js'
 import { requirements } from '../worker/python.js'
 import { program } from '../worker/tools.js'
@@ -362,6 +362,82 @@ test(
           ' liberados',
       )
     } finally {
+      if (supervisor.exitCode === null && !supervisor.signalCode) supervisor.kill('SIGTERM')
+      await done
+    }
+  },
+)
+
+test(
+  'Um novo dono da porta é preservado e não retém a dependência da execução anterior',
+  { skip: process.platform !== 'darwin', timeout: 55000 },
+  async (t) => {
+    const { root, call, base, env } = await fixture(t)
+    const supervisor = spawn(process.execPath, [daemon, '--foreground'], { cwd: base, env, stdio: 'ignore' })
+    const done = once(supervisor, 'exit')
+    let db, lease, replacement
+    try {
+      for (let i = 0; i < 40 && !call('status').view.online; i++) await pause(40)
+      assert.equal(call('status').view.supervisor, supervisor.pid)
+      db = await localPort(0)
+      lease = await localPort(0)
+      const port = lease.port
+      await writeFile(
+        join(root, 'server.mjs'),
+        [
+          "import {createServer} from 'node:net'",
+          "import {existsSync,writeFileSync} from 'node:fs'",
+          "const server=createServer(socket=>socket.destroy()).listen(+process.env.PORT,'127.0.0.1')",
+          "setInterval(()=>{if(server.listening&&existsSync('yield'))server.close(()=>writeFileSync('released',''))},75)",
+        ].join('\n'),
+      )
+      const conf = {
+        ...doc,
+        databases: [{ id: 'db', protocol: 'tcp', port: db.port, environment: 'test' }],
+        recipes: [
+          {
+            ...baseRecipe,
+            database: 'db',
+            port: { mode: 'env', key: 'PORT', value: port },
+            health: { type: 'tcp' },
+          },
+        ],
+      }
+      const review = call('diff', [], conf)
+      call('apply', ['--expected', review.revision, '--confirm', review.confirm], conf)
+      await lease.release()
+      lease = undefined
+      const { plan } = call('plan', ['--recipe', 'api'])
+      const { run } = call('start', ['--recipe', 'api', '--request', plan.request, '--confirm', plan.confirm])
+      assert.equal(call('list').view.resources.length, 1)
+      await writeFile(join(root, 'yield'), '')
+      for (let i = 0; i < 80; i++) {
+        try {
+          await access(join(root, 'released'))
+          break
+        } catch {
+          await pause(50)
+        }
+      }
+      replacement = await localPort(port)
+      for (let i = 0; i < 2; i++) {
+        assert.equal(call('stop', ['--run', run.id], undefined, true).code, 'port_busy')
+        const prior = call('get', ['--run', run.id]).run
+        assert.equal(prior.status, 'failed')
+        assert.ok(prior.issue.includes(String(process.pid)))
+        assert.equal(prior.processes.length, 0)
+        assert.equal(call('list').view.resources.length, 0)
+        assert.ok(owners(await listeners(), port).every((p) => p.pid === process.pid))
+        assert.ok(owners(await listeners(), db.port).some((p) => p.pid === process.pid))
+        assert.equal((await ps()).has(run.listener), false)
+      }
+      await replacement.release()
+      replacement = undefined
+      assert.equal(call('stop', ['--run', run.id]).run.status, 'stopped')
+    } finally {
+      if (lease) await lease.release()
+      if (replacement) await replacement.release()
+      if (db) await db.release()
       if (supervisor.exitCode === null && !supervisor.signalCode) supervisor.kill('SIGTERM')
       await done
     }

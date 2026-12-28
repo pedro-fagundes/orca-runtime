@@ -49,6 +49,7 @@ export class Engine {
     lastCheck = Date.now();
     queue = Promise.resolve();
     issue;
+    tickIssue;
     tickRunning = false;
     constructor(access = strict, persistent = false) {
         this.access = access;
@@ -112,6 +113,7 @@ export class Engine {
             lastCheck: this.lastCheck,
             version,
             issue: this.issue ??
+                this.tickIssue ??
                 (this.receipts.length ? 'Há recursos Compose pendentes de reconciliação no histórico.' : undefined),
         };
     }
@@ -264,16 +266,23 @@ export class Engine {
         run.reason = why;
         const m = this.handles.get(run.id);
         try {
+            const verifyPort = !!m || !!(run.issue && run.ended);
             if (m) {
-                await stopManaged(m.handle, run.port);
+                await stopManaged(m.handle);
                 this.handles.delete(run.id);
             }
-            await this.resources.release(run);
-            run.status = final;
-            run.ended = Date.now();
-            run.issue = undefined;
+            run.ended ??= Date.now();
             run.listener = undefined;
             run.processes = [];
+            // Once our process group is gone, a new listener must not keep our tunnel or database alive.
+            await this.resources.release(run);
+            if (verifyPort && run.port) {
+                const holder = owners(await listeners(), run.port)[0];
+                if (holder)
+                    throw new DocaError('port_busy', 'O grupo saiu. A porta ' + run.port + ' está ocupada pelo PID ' + holder.pid + '.', 'O novo processo foi preservado. Confira a lista de portas.');
+            }
+            run.status = final;
+            run.issue = undefined;
             this.event(run, why);
         }
         catch (e) {
@@ -296,15 +305,39 @@ export class Engine {
         const consumers = this.consumers(run);
         if (consumers.length && !cascade)
             throw new DocaError('shared', 'Outra execução ainda depende deste serviço.', 'Pare primeiro os consumidores.');
-        for (const next of consumers)
-            await this.stopTree(next, why, final, true, path);
-        if (live(run.status) || this.handles.has(run.id) || run.issue)
-            await this.stopOne(run, final, why);
-        for (const dep of run.dependencies) {
-            const child = this.runs.find((r) => r.id === dep);
-            if (child && live(child.status) && !child.explicit && !this.consumers(child).length)
-                await this.stopTree(child, 'Último consumidor encerrado.', 'stopped', false, path);
+        let problem;
+        for (const next of consumers) {
+            try {
+                await this.stopTree(next, why, final, true, path);
+            }
+            catch (e) {
+                problem ??= e;
+            }
         }
+        if (this.consumers(run).length)
+            throw problem ?? new DocaError('shared', 'Um consumidor ainda não confirmou a saída.');
+        if (live(run.status) || this.handles.has(run.id) || run.issue) {
+            try {
+                await this.stopOne(run, final, why);
+            }
+            catch (e) {
+                problem ??= e;
+            }
+        }
+        if (!this.handles.has(run.id))
+            for (const dep of run.dependencies) {
+                const child = this.runs.find((r) => r.id === dep);
+                if (child && live(child.status) && !child.explicit && !this.consumers(child).length) {
+                    try {
+                        await this.stopTree(child, 'Último consumidor encerrado.', 'stopped', false, path);
+                    }
+                    catch (e) {
+                        problem ??= e;
+                    }
+                }
+            }
+        if (problem)
+            throw problem;
     }
     async tick() {
         if (this.tickRunning)
@@ -353,9 +386,10 @@ export class Engine {
                         await this.persist();
                 }
             });
+            this.tickIssue = undefined;
         }
         catch (e) {
-            this.issue = publicError(e).message;
+            this.tickIssue = publicError(e).message;
         }
         finally {
             this.tickRunning = false;
