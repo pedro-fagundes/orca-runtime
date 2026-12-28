@@ -3,6 +3,7 @@
 ## 0.4.1
 
 - O número no cabeçalho abre uma comparação entre o painel e o worker. Compilações de desenvolvimento têm sufixo próprio. Divergências de versão descartam informações antigas e interrompem ações no painel até uma coleta compatível.
+- O supervisor consulta o grupo da execução nas verificações locais de identidade e de término. O inventário e a atribuição de portas continuam considerando todos os processos visíveis do usuário.
 - O processo de publicação verifica versões e impede reutilizar números ou criar uma tag fora do commit integrado. Os testes de integração do npm agora rodam em série para reduzir disputas pelos recursos do Mac.
 - Mesmos acessos e formatos de configuração da 0.4.0. Para voltar a ela, confira as execuções e dependências gerenciadas, encerre somente as suas e instale painel e CLI da tag anterior juntos.
 

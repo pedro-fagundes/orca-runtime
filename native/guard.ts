@@ -1,7 +1,7 @@
 // Every managed service has a fresh process group. Its leader remains alive while the group stops.
 import { spawn } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
-import { ps } from './processes.ts'
+import { managedGroup } from './processes.ts'
 import { environment } from './tools.ts'
 export type Invocation = { file: string; args: string[]; env: Record<string, string>; cwd: string }
 type Input = { op: 'start'; invocation: Invocation; deadline?: number } | { op: 'stop' }
@@ -12,9 +12,9 @@ async function close() {
   closing = true
   const pid = process.pid
   const members = async () =>
-    [...(await ps()).values()].filter((p) => p.group === pid && p.pid !== pid && p.name !== 'ps')
+    [...(await managedGroup(pid)).values()].filter((p) => p.group === pid && p.pid !== pid && p.name !== 'ps')
   try {
-    const self = (await ps()).get(pid)
+    const self = (await managedGroup(pid)).get(pid)
     if (self?.group !== pid || !started) return process.exit(0)
     process.kill(-pid, 'SIGTERM')
     for (let i = 0; i < 15; i++) {
@@ -22,7 +22,7 @@ async function close() {
       if (!(await members()).length) return process.exit(0)
     }
     // This code runs inside the still-live group leader. It never targets a stored PID.
-    if ((await ps()).get(pid)?.group === pid) process.kill(-pid, 'SIGKILL')
+    if ((await managedGroup(pid)).get(pid)?.group === pid) process.kill(-pid, 'SIGKILL')
   } catch {
     process.exitCode = 1
   }
@@ -38,7 +38,7 @@ if (process.send) {
   process.on('message', async (input: Input) => {
     if (input.op === 'stop') return void close()
     if (started || closing || input.op !== 'start') return
-    const self = (await ps()).get(process.pid)
+    const self = (await managedGroup(process.pid)).get(process.pid)
     if (!self || self.group !== process.pid || closing || started) return void close()
     started = true
     const deadline = input.deadline

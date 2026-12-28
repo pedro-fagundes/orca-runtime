@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { tmpdir } from 'node:os'
 import { capture, launch, stopManaged, readiness, scrub } from '../worker/lifecycle.js'
 import { localPort, listeners, owners, proposePort } from '../worker/network.js'
-import { ps } from '../worker/processes.js'
+import { managedGroup, ps, sameIdentity } from '../worker/processes.js'
 test('Logs por linha ocultam dados sensíveis, inclusive entre blocos', () => {
   const logs = []
   const sink = capture((line) => logs.push(line.text), ['disposable-test-value'])('stdout')
@@ -65,7 +65,12 @@ test(
         },
         (x) => lines.push(x),
       )
-      await wait(250)
+      const group = await managedGroup(m.identity.group)
+      assert.equal(group.has(process.pid), false)
+      assert.ok(sameIdentity(m.identity, group.get(m.identity.pid)))
+      assert.equal(group.get(m.main)?.ppid, m.identity.pid)
+      assert.ok([...group.values()].every((row) => row.group === m.identity.group))
+      for (let i = 0; i < 60 && !lines.some((line) => line.text === 'listening'); i++) await wait(50)
       const run = { processes: [], port: port.port }
       const step = { recipe: { health: { type: 'http', path: '/ok' } } }
       assert.ok(await readiness(m, run, step))
@@ -79,6 +84,7 @@ test(
       assert.ok((await ps()).has(m.main))
       t.diagnostic('Grupo próprio ' + m.identity.group + ' • filho ' + m.main + ' • porta ' + port.port)
       await stopManaged(m, port.port)
+      assert.equal((await managedGroup(m.identity.group)).size, 0)
       m = undefined
       assert.equal(owners(await listeners(), one.port)[0]?.pid, process.pid)
     } finally {
