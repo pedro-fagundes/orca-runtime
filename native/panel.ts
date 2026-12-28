@@ -181,6 +181,8 @@ export async function panelOperation(inventory: Inventory, raw: unknown, signal:
       return operate(project.root, 'panel', req.action, opts, req.input)
     }
     const result = await apply()
+    if (['start', 'stop', 'restart', 'link', 'unlink', 'worktree'].includes(req.action))
+      inventory.invalidate()
     return { id: req.id, ok: true, result }
   } catch (e) {
     return { id: req.id, ok: false, error: publicError(e) }
