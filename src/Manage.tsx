@@ -1,3 +1,5 @@
+import { AddRecipe, Routing } from './RecipeEditor.tsx'
+import { DatabaseEditor } from './DatabaseEditor.tsx'
 import { Access, Deadline } from './Access.tsx'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X, ArrowRight, LoaderCircle, RefreshCw, Play } from 'lucide-react'
@@ -18,9 +20,11 @@ function Configuration({ m }: { m: Manager }) {
   return (
     <>
       <p>
-        {current?.mode === 'reviewed'
-          ? 'Configuração privada aprovada'
-          : 'Candidatas locais • nenhuma partida autorizada'}
+        {m.modified
+          ? 'Alterações em revisão, ainda não aplicadas'
+          : current?.mode === 'reviewed'
+            ? 'Configuração privada aprovada'
+            : 'Candidatas locais • nenhuma partida autorizada'}
       </p>
       {r && (
         <>
@@ -31,7 +35,15 @@ function Configuration({ m }: { m: Manager }) {
             Ambiente
             <select
               value={r.environment}
-              onChange={(e) => edit({ environment: e.target.value as Environment, database: undefined })}
+              onChange={(e) =>
+                edit({
+                  environment: e.target.value as Environment,
+                  database: undefined,
+                  aws: undefined,
+                  needs: [],
+                  compose: [],
+                })
+              }
             >
               {Object.entries(envNames).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -40,6 +52,12 @@ function Configuration({ m }: { m: Manager }) {
               ))}
             </select>
           </label>
+          {(r.aws || r.database || r.needs.length > 0 || r.compose.length > 0) && (
+            <p>
+              Trocar o ambiente limpa as referências de banco, AWS e dependências deste rascunho. Revise as
+              novas referências antes de aprovar.
+            </p>
+          )}
           <label>
             Banco
             <select
@@ -64,9 +82,12 @@ function Configuration({ m }: { m: Manager }) {
               onChange={(e) => edit({ aws: e.target.value || undefined })}
             />
           </label>
+          <Routing m={m} recipe={r} />
+          <DatabaseEditor key={[r.id, r.environment, r.database].join('/')} m={m} recipe={r} />
           <p>Para mudar o alvo de uma execução ativa, confirme o reinício no histórico.</p>
         </>
       )}
+      <AddRecipe key={m.key} m={m} />
       {current?.detection && (
         <details>
           <summary>
@@ -86,8 +107,13 @@ function Configuration({ m }: { m: Manager }) {
           ))}
         </details>
       )}
-      {!draft.recipes.length && (
-        <p>Use a CLI do Doca para revisar comandos e importar uma configuração deste checkout.</p>
+      {m.modified && current && (
+        <button
+          className="secondary"
+          onClick={() => m.replaceDraft(current.config, current.config.recipes[0]?.id ?? '')}
+        >
+          Descartar rascunho
+        </button>
       )}
       <div className="inline">
         <button className="secondary" onClick={() => inspect('import')}>
@@ -186,12 +212,12 @@ function History({ m }: { m: Manager }) {
                 Logs
               </button>
             )}
-            {live(run.status) && data.managed?.online && (
+            {(live(run.status) || !!run.issue) && data.managed?.online && (
               <button className="secondary danger" onClick={() => runAction(run, 'stop')}>
-                Parar
+                {run.issue ? 'Tentar parar novamente' : 'Parar'}
               </button>
             )}
-            {current?.mode === 'reviewed' && (
+            {current?.mode === 'reviewed' && !run.issue && !m.modified && (
               <button className="secondary" onClick={() => preview(run)}>
                 Reiniciar
               </button>
@@ -302,190 +328,215 @@ export function Manage(props: Args) {
                   ))}
                 </select>
               </label>
-              {project && <p className="path">{project.root}</p>}
-              <div className="modes">
-                {(
-                  [
-                    ['start', 'Executar'],
-                    ['runs', 'Histórico'],
-                    ['config', 'Receitas'],
-                    ['access', 'Acessos'],
-                    ['tree', 'Worktree'],
-                  ] as const
-                ).map(([id, title]) => (
-                  <button key={id} aria-pressed={tab === id} onClick={() => changeTab(id)}>
-                    {title}
-                  </button>
-                ))}
-              </div>
-              {error && <aside role="alert">{error}</aside>}
-              {notice && (
-                <p role="status" className="positive">
-                  {notice}
-                </p>
+              {project ? (
+                <p className="path">{project.root}</p>
+              ) : (
+                !busy && <p>Selecione o projeto e o checkout que deseja gerenciar.</p>
               )}
-              {project && (tab === 'start' || tab === 'config') && (
-                <label>
-                  Receita
-                  <select
-                    value={recipe}
-                    onChange={(e) => {
-                      choose(e.target.value)
-                      reset()
-                    }}
-                  >
-                    {draft?.recipes.length ? (
-                      draft.recipes.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.id}
-                        </option>
-                      ))
-                    ) : (
-                      <option value="">Nenhuma receita cadastrada</option>
-                    )}
-                  </select>
-                </label>
+              {!possible.some((p) => p.key === key) && project && (
+                <p>O filtro não inclui o checkout selecionado. Limpe a busca ou escolha outro resultado.</p>
               )}
-              {project && tab === 'start' && (
-                <>
-                  {r && (
-                    <div className="card">
-                      <b>{entry(r)}</b>
-                      <p>
-                        {r.dir} · {describe(r)}
-                      </p>
-                      <p>
-                        Banco • {r.database ?? 'nenhum'} · AWS • {r.aws ?? 'nenhum perfil'}
-                      </p>
-                      {r.port && r.port.mode !== 'fixed' && (
-                        <label>
-                          Porta preferida
-                          <input
-                            type="number"
-                            min={1024}
-                            max={65535}
-                            value={port}
-                            placeholder={String(r.port.value)}
-                            onChange={(e) => {
-                              setPort(e.target.value)
-                              setPlan(undefined)
-                            }}
-                          />
-                        </label>
-                      )}
-                    </div>
-                  )}
-                  {canStart ? (
-                    !plan && (
-                      <button className="action" onClick={() => m.preview()}>
-                        Revisar partida <ArrowRight />
-                      </button>
-                    )
-                  ) : (
-                    <>
-                      <p>
-                        Revise a configuração local antes de executar. Scripts de projeto usam o acesso do seu
-                        usuário.
-                      </p>
-                      <button className="action" onClick={() => changeTab('config')}>
-                        Revisar receitas
-                      </button>
-                    </>
-                  )}
-                </>
-              )}
-              {tab === 'config' && <Configuration m={m} />}
-              {project && tab === 'access' && <Access key={key} m={m} data={data} />}
-              {tab === 'tree' && branches.length > 0 && (
-                <>
+              <fieldset
+                disabled={!project || !possible.some((p) => p.key === key)}
+                className="selection-controls"
+              >
+                <div className="modes">
+                  {(
+                    [
+                      ['start', 'Executar'],
+                      ['runs', 'Histórico'],
+                      ['config', 'Receitas'],
+                      ['access', 'Acessos'],
+                      ['tree', 'Worktree'],
+                    ] as const
+                  ).map(([id, title]) => (
+                    <button
+                      disabled={!project}
+                      key={id}
+                      aria-pressed={tab === id}
+                      onClick={() => changeTab(id)}
+                    >
+                      {title}
+                    </button>
+                  ))}
+                </div>
+                {error && <aside role="alert">{error}</aside>}
+                {notice && (
+                  <p role="status" className="positive">
+                    {notice}
+                  </p>
+                )}
+                {project && (tab === 'start' || tab === 'config') && (
                   <label>
-                    Branch de origem
+                    Receita
                     <select
-                      value={source}
+                      value={recipe}
                       onChange={(e) => {
-                        setSource(e.target.value)
-                        setTree(undefined)
+                        choose(e.target.value)
+                        reset()
                       }}
                     >
-                      {branches.map((b) => (
-                        <option key={b.branch}>{b.branch}</option>
-                      ))}
+                      {draft?.recipes.length ? (
+                        draft.recipes.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.id}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="">Nenhuma receita cadastrada</option>
+                      )}
                     </select>
                   </label>
-                  <label>
-                    Nova branch
-                    <input
-                      value={branch}
-                      onChange={(e) => {
-                        setBranch(e.target.value)
-                        setTree(undefined)
-                      }}
-                    />
-                  </label>
-                  <p>O checkout atual permanece na mesma branch. O novo diretório será separado.</p>
-                  {tree && <p className="path">{tree.path}</p>}
-                  {branch && (
-                    <button className="action" onClick={m.makeTree}>
-                      {tree ? 'Criar worktree' : 'Ver destino'}
-                    </button>
-                  )}
-                </>
-              )}
-              {tab === 'runs' && <History m={m} />}
-              {plan && (
-                <div className="card">
-                  <h3>Plano de execução</h3>
-                  <p>
-                    {plan.git?.branch ?? 'Pasta'} · {plan.git?.head.slice(0, 10)}
-                  </p>
-                  {plan.steps.map((s) => (
-                    <div className="step" key={s.recipe.id}>
-                      <strong>
-                        {s.recipe.id} {s.reuse ? '· reutilizar' : ''}
-                      </strong>
-                      <p>
-                        {entry(s.recipe)} · {s.recipe.runtime} {s.version}
-                      </p>
-                      <p className="path">{s.dir}</p>
-                      <p>
-                        {envNames[s.recipe.environment]} · {s.database?.id ?? 'Sem banco'} ·{' '}
-                        {s.recipe.aws ?? 'Sem AWS'}
-                      </p>
-                      {s.profiles.map((p) => (
-                        <p key={p.version}>
-                          <Deadline binding={p} />
-                        </p>
-                      ))}
-                      {s.port && (
+                )}
+                {project && tab === 'start' && (
+                  <>
+                    {r && (
+                      <div className="card">
+                        <b>{entry(r)}</b>
                         <p>
-                          {s.requested !== s.port
-                            ? 'Conflito em ' +
-                              s.requested +
-                              (s.ownerPid ? ' (PID ' + s.ownerPid + ')' : '') +
-                              ' → '
-                            : ''}
-                          porta {s.port} · {s.recipe.port?.mode}
+                          {r.dir === '.' ? 'Raiz' : r.dir} · {describe(r)}
                         </p>
-                      )}
-                      <p>
-                        {[
-                          ...s.resources.map((v) => v.service),
-                          ...(s.database?.tunnel ? ['SSH'] : []),
-                          'Critério ' +
-                            { process: 'processo ativo', tcp: 'TCP em escuta', http: 'resposta HTTP' }[
-                              s.recipe.health.type
-                            ],
-                        ].join(' · ')}{' '}
-                        {s.recipe.health.path}
-                      </p>
-                    </div>
-                  ))}
-                  <button className="action" onClick={m.start}>
-                    <Play />
-                    {plan.restartId ? 'Confirmar reinício' : 'Iniciar'}
-                  </button>
-                </div>
-              )}
+                        <p>
+                          Banco • {r.database ?? 'nenhum'} · AWS • {r.aws ?? 'nenhum perfil'}
+                        </p>
+                        {r.port && r.port.mode !== 'fixed' && (
+                          <label>
+                            Porta preferida
+                            <input
+                              type="number"
+                              min={1024}
+                              max={65535}
+                              value={port}
+                              placeholder={String(r.port.value)}
+                              onChange={(e) => {
+                                setPort(e.target.value)
+                                setPlan(undefined)
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    )}
+                    {canStart ? (
+                      !plan && (
+                        <button className="action" onClick={() => m.preview()}>
+                          Revisar partida <ArrowRight />
+                        </button>
+                      )
+                    ) : (
+                      <>
+                        <p>
+                          Revise a configuração local antes de executar. Scripts de projeto usam o acesso do
+                          seu usuário.
+                        </p>
+                        <button className="action" onClick={() => changeTab('config')}>
+                          Revisar receitas
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+                {tab === 'config' && <Configuration m={m} />}
+                {project && tab === 'access' && <Access key={key} m={m} data={data} />}
+                {tab === 'tree' && branches.length > 0 && (
+                  <>
+                    <label>
+                      Branch de origem
+                      <select
+                        value={source}
+                        onChange={(e) => {
+                          setSource(e.target.value)
+                          setTree(undefined)
+                        }}
+                      >
+                        {branches.map((b) => (
+                          <option key={b.branch}>{b.branch}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Nova branch
+                      <input
+                        value={branch}
+                        onChange={(e) => {
+                          setBranch(e.target.value)
+                          setTree(undefined)
+                        }}
+                      />
+                    </label>
+                    <p>O checkout atual permanece na mesma branch. O novo diretório será separado.</p>
+                    {tree && <p className="path">{tree.path}</p>}
+                    {branch && (
+                      <button className="action" onClick={m.makeTree}>
+                        {tree ? 'Criar worktree' : 'Ver destino'}
+                      </button>
+                    )}
+                  </>
+                )}
+                {tab === 'runs' && <History m={m} />}
+                {plan && (
+                  <div className="card">
+                    <h3>Plano de execução</h3>
+                    <p>
+                      {plan.git
+                        ? (plan.git.branch ?? 'Checkout') + ' · ' + plan.git.head.slice(0, 10)
+                        : 'Pasta local'}
+                    </p>
+                    {plan.steps.map((s) => (
+                      <div className="step" key={s.recipe.id}>
+                        <strong>
+                          {s.recipe.id} {s.reuse ? '· reutilizar' : ''}
+                        </strong>
+                        <p>
+                          {entry(s.recipe)} · {s.recipe.runtime} {s.version}
+                        </p>
+                        <p className="path">{s.dir}</p>
+                        <p>
+                          {envNames[s.recipe.environment]} · {s.database?.id ?? 'Sem banco'} ·{' '}
+                          {s.recipe.aws ?? 'Sem AWS'}
+                        </p>
+                        {s.database && (
+                          <p>
+                            {s.database.protocol} · 127.0.0.1 · porta {s.database.port} ·{' '}
+                            {s.database.tunnel ? 'túnel SSH' : s.database.compose ? 'Compose' : 'local'}
+                          </p>
+                        )}
+                        {s.profiles.map((p) => (
+                          <p key={p.version}>
+                            <Deadline binding={p} />
+                          </p>
+                        ))}
+                        {s.port && (
+                          <p>
+                            {s.requested !== s.port
+                              ? 'Conflito em ' +
+                                s.requested +
+                                (s.ownerPid ? ' (PID ' + s.ownerPid + ')' : '') +
+                                ' → '
+                              : ''}
+                            porta {s.port} · {s.recipe.port?.mode}
+                          </p>
+                        )}
+                        <p>
+                          {[
+                            ...s.resources.map((v) => v.service),
+                            ...(s.database?.tunnel ? ['SSH'] : []),
+                            'Critério ' +
+                              { process: 'processo ativo', tcp: 'TCP em escuta', http: 'resposta HTTP' }[
+                                s.recipe.health.type
+                              ],
+                          ].join(' · ')}{' '}
+                          {s.recipe.health.path}
+                        </p>
+                      </div>
+                    ))}
+                    <button className="action" onClick={m.start}>
+                      <Play />
+                      {plan.restartId ? 'Confirmar reinício' : 'Iniciar'}
+                    </button>
+                  </div>
+                )}
+              </fieldset>
             </fieldset>
           </section>
         </Dialog.Content>

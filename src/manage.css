@@ -220,3 +220,46 @@
   overflow-wrap: anywhere;
   flex-direction: column;
 }
+.manage .form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 0 0;
+}
+.manage details.edit {
+  border-top: 1px solid var(--hair);
+  padding-top: 8px;
+}
+.manage details.edit > summary {
+  cursor: pointer;
+}
+.manage details.edit p {
+  margin: 0;
+}
+.manage .option-line {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.manage .option-line input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+}
+.manage .modes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.manage .modes button {
+  padding-inline: 0;
+  font-size: 11px;
+}
+@media (max-width: 310px) {
+  .manage .modes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.manage .selection-controls {
+  padding: 0;
+}

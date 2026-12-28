@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import type { Snapshot, Workspace } from '../native/model.ts'
 import type { Config, Recipe } from '../native/schema.ts'
+import type { Detection } from '../native/discovery.ts'
 import type { RecordEntry } from '../native/config.ts'
 import type { Project } from '../native/panel.ts'
 import type { LogLine, Plan, Run, Result } from '../native/control.ts'
@@ -87,10 +88,7 @@ export function useManager({ data, active, focusId }: Args) {
     const root = focus ?? data.managed?.runs.find((r) => r.id === focusId)?.root
     const picked =
       list.find((v) => v.root === root) ??
-      list.find((v) => v.workspaceId === active?.id && v.count > 0) ??
-      list.find((v) => v.root === active?.path) ??
-      list.find((v) => v.count > 0) ??
-      list[0]
+      (active?.local && !active.home && active.exists ? list.find((v) => v.root === active.path) : undefined)
     setProjects(list)
     setKey(picked?.key ?? '')
     await reload(picked?.key ?? '', signal)
@@ -121,6 +119,22 @@ export function useManager({ data, active, focusId }: Args) {
     setDraft({ ...draft, recipes: draft.recipes.map((r) => (r.id !== recipe ? r : { ...r, ...changes })) })
     setReview(undefined)
     setPlan(undefined)
+  }
+  function replaceDraft(next: Config, id = recipe) {
+    reset()
+    setDraft(next)
+    choose(id)
+  }
+  function readDeclarations() {
+    void task(async (signal) => {
+      const {
+        root: _,
+        proposal: __,
+        ...detection
+      } = await invoke<Detection>({ key, action: 'detect' }, signal)
+      setCurrent((v) => (v ? { ...v, detection } : v))
+      setNotice('Declarações relidas. Nenhum script executado.')
+    })
   }
   function inspect(action: 'diff' | 'import') {
     void task(async (signal) => {
@@ -235,7 +249,10 @@ export function useManager({ data, active, focusId }: Args) {
     projects,
     key,
     filter,
-    setFilter,
+    setFilter: (v: string) => {
+      setFilter(v)
+      if (v !== filter) setPlan(undefined)
+    },
     current,
     draft,
     recipe,
@@ -267,6 +284,8 @@ export function useManager({ data, active, focusId }: Args) {
     changeProject,
     changeTab,
     edit,
+    replaceDraft,
+    readDeclarations,
     inspect,
     commit,
     preview,
