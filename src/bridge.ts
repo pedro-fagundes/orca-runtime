@@ -96,7 +96,7 @@ export function createBridge(frame: Frame | undefined) {
       set({ error: issue({ code: 'no_worker' }) })
       return
     }
-    if (active && !refresh) return
+    if (store.getState().contextIssue?.access || (active && !refresh)) return
     cancel()
     const id = ++requestId
     const ctrl = (active = new AbortController())
@@ -130,12 +130,14 @@ export function createBridge(frame: Frame | undefined) {
   }
   function applyContext(context: Context) {
     contextId++
+    const recovering = store.getState().contextIssue?.access
     set({
       context: context
         ? { workspaceId: context.workspaceId, terminals: context.terminals.map((t) => ({ id: t.id })) }
         : null,
       contextIssue: undefined,
     })
+    if (recovering) void update(true)
   }
   async function readContext() {
     if (!frame?.host?.call) return
@@ -144,7 +146,13 @@ export function createBridge(frame: Frame | undefined) {
       const ctx = await frame.host.call('workspace.readContext')
       if (contextId === id) applyContext(ctx)
     } catch (e) {
-      if (contextId === id) set({ context: null, contextIssue: issue(e) })
+      if (contextId !== id) return
+      const contextIssue = issue(e)
+      if (contextIssue.access) {
+        // The host can deny the window before an earlier worker request resolves.
+        cancel()
+        set({ context: null, contextIssue, error: undefined, data: undefined })
+      } else set({ context: null, contextIssue })
     }
   }
   function start() {
