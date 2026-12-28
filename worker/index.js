@@ -1,5 +1,6 @@
 import { interactive, panelOperation } from "./panel.js";
 import { Inventory } from "./inventory.js";
+import { wire } from "./wire.js";
 import { validRequest } from "./model.js";
 import { Vault } from "./vault.js";
 let shutdown;
@@ -30,7 +31,7 @@ export default function activate(orca) {
             const result = await inventory.get(input.refresh, ctx.signal);
             return {
                 op: input.op,
-                data: input.epoch === result.epoch && input.revision === result.revision ? null : result,
+                data: input.epoch === result.epoch && input.revision === result.revision ? null : wire(result),
             };
         }
         catch (e) {
@@ -44,14 +45,14 @@ export default function activate(orca) {
     const manage = orca.panels.handle('doca.operation', async (input, ctx) => {
         if (!['workspace:read', 'agent:read'].every((c) => orca.grantedCapabilities.includes(c)))
             refusal('capability_denied', 'Revise o acesso do Doca.');
-        return panelOperation(inventory, input, ctx.signal);
+        return wire(await panelOperation(inventory, input, ctx.signal));
     });
     const vault = new Vault({ secrets: orca.secrets, protection: () => orca.host.call('secrets.protection') });
     const access = orca.panels.handle('doca.access', async (input, ctx) => {
         if (!['workspace:read', 'secrets:own'].every((c) => orca.grantedCapabilities.includes(c)) ||
             !orca.secrets)
             refusal('capability_denied', 'Revise a permissão do cofre.');
-        return vault.dispatch(input, ctx.signal);
+        return wire(await vault.dispatch(input, ctx.signal));
     });
     shutdown = () => {
         access.dispose();

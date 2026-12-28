@@ -1,6 +1,7 @@
 import type { AccessRequest, AccessResult } from '../native/vault.ts'
 import type { PanelOperation } from '../native/panel.ts'
 import { issue } from './bridge.ts'
+import { wire } from '../native/wire.ts'
 export type Operation = Omit<PanelOperation, 'id'>
 type Contract = {
   plugin: {
@@ -29,7 +30,7 @@ async function request<T>(
   signal?.addEventListener('abort', abort, { once: true })
   try {
     const answer = (await orca.plugin
-      .request(channel, { id, ...operation }, { signal: ctrl.signal, timeoutMs: 65000 })
+      .request(channel, wire({ id, ...operation }), { signal: ctrl.signal, timeoutMs: 65000 })
       .catch((e) => {
         const v = issue(e)
         throw new Error(v.title + '. ' + v.detail)

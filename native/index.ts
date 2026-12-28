@@ -1,5 +1,6 @@
 import { interactive, panelOperation } from './panel.ts'
 import { Inventory, type WorkspaceSource } from './inventory.ts'
+import { wire } from './wire.ts'
 import { validRequest, type Reply } from './model.ts'
 import { Vault, type Secrets } from './vault.ts'
 type Disposable = { dispose(): void }
@@ -60,7 +61,7 @@ export default function activate(orca: WorkerHost) {
       const result = await inventory.get(input.refresh, ctx.signal)
       return {
         op: input.op,
-        data: input.epoch === result.epoch && input.revision === result.revision ? null : result,
+        data: input.epoch === result.epoch && input.revision === result.revision ? null : wire(result),
       }
     } catch (e) {
       if (ctx.signal.aborted) refusal('cancelled', 'Leitura cancelada.')
@@ -76,7 +77,7 @@ export default function activate(orca: WorkerHost) {
   const manage = orca.panels.handle('doca.operation', async (input, ctx) => {
     if (!['workspace:read', 'agent:read'].every((c) => orca.grantedCapabilities.includes(c)))
       refusal('capability_denied', 'Revise o acesso do Doca.')
-    return panelOperation(inventory, input, ctx.signal)
+    return wire(await panelOperation(inventory, input, ctx.signal))
   })
   const vault = new Vault({ secrets: orca.secrets, protection: () => orca.host.call('secrets.protection') })
   const access = orca.panels.handle('doca.access', async (input, ctx) => {
@@ -85,7 +86,7 @@ export default function activate(orca: WorkerHost) {
       !orca.secrets
     )
       refusal('capability_denied', 'Revise a permissão do cofre.')
-    return vault.dispatch(input, ctx.signal)
+    return wire(await vault.dispatch(input, ctx.signal))
   })
   shutdown = () => {
     access.dispose()
