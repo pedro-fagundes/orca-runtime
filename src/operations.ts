@@ -1,5 +1,6 @@
 import type { PanelOperation } from '../native/panel.ts'
 import { issue } from './bridge.ts'
+import { wire } from '../native/wire.ts'
 export type Operation = Omit<PanelOperation, 'id'>
 type Contract = {
   plugin: {
@@ -19,7 +20,7 @@ export async function invoke<T>(operation: Operation, signal?: AbortSignal): Pro
   signal?.addEventListener('abort', abort, { once: true })
   try {
     const answer = (await orca.plugin
-      .request('doca.operation', { id, ...operation }, { signal: ctrl.signal, timeoutMs: 65000 })
+      .request('doca.operation', wire({ id, ...operation }), { signal: ctrl.signal, timeoutMs: 65000 })
       .catch((e) => {
         const v = issue(e)
         throw new Error(v.title + '. ' + v.detail)

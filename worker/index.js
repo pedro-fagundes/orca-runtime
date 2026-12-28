@@ -1,5 +1,6 @@
 import { interactive, panelOperation } from "./panel.js";
 import { Inventory } from "./inventory.js";
+import { wire } from "./wire.js";
 import { validRequest } from "./model.js";
 let shutdown;
 function refusal(code, reason) {
@@ -29,7 +30,7 @@ export default function activate(orca) {
             const result = await inventory.get(input.refresh, ctx.signal);
             return {
                 op: input.op,
-                data: input.epoch === result.epoch && input.revision === result.revision ? null : result,
+                data: input.epoch === result.epoch && input.revision === result.revision ? null : wire(result),
             };
         }
         catch (e) {
@@ -43,7 +44,7 @@ export default function activate(orca) {
     const manage = orca.panels.handle('doca.operation', async (input, ctx) => {
         if (!['workspace:read', 'agent:read'].every((c) => orca.grantedCapabilities.includes(c)))
             refusal('capability_denied', 'Revise o acesso do Doca.');
-        return panelOperation(inventory, input, ctx.signal);
+        return wire(await panelOperation(inventory, input, ctx.signal));
     });
     shutdown = () => {
         manage.dispose();
